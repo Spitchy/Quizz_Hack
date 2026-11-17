@@ -29,7 +29,7 @@ describe('Quizz_Hack API Back-end Tests', () => {
     assert.ok(body.service);
   });
 
-  test('POST /api/game/start refuse sans fsq_token', async () => {
+  test('POST /api/game/start refuse sans fsq_token (400 VALIDATION_ERROR)', async () => {
     const res = await fetch(`${baseUrl}/api/game/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -37,7 +37,9 @@ describe('Quizz_Hack API Back-end Tests', () => {
     });
     assert.equal(res.status, 400);
     const body = await res.json();
-    assert.ok(body.error);
+    assert.equal(body.error, 'VALIDATION_ERROR');
+    assert.equal(typeof body.message, 'string');
+    assert.deepEqual(Object.keys(body).sort(), ['error', 'message']);
   });
 
   test('POST /api/game/start initialise une session complète', async () => {
@@ -163,7 +165,7 @@ describe('Quizz_Hack API Back-end Tests', () => {
     let lastResult = null;
     let currentQ = session.currentQuestion;
 
-    // Faire 6 mauvaises réponses consécutives
+    // Faire 6 mauvaises réponses consécutives (index 3 est toujours faux sur les 6 premières questions)
     for (let i = 0; i < 6; i++) {
       const ansRes = await fetch(`${baseUrl}/api/game/answer`, {
         method: 'POST',
@@ -171,10 +173,11 @@ describe('Quizz_Hack API Back-end Tests', () => {
         body: JSON.stringify({
           sessionId: session.sessionId,
           questionId: currentQ.id,
-          answer: 999, // Réponse erronée garantie
+          answer: 3,
           chosenDirection: i % 2 === 0 ? 'LEFT' : 'RIGHT',
         }),
       });
+      assert.equal(ansRes.status, 200);
       lastResult = await ansRes.json();
       currentQ = lastResult.nextQuestion;
     }
@@ -263,5 +266,97 @@ describe('Quizz_Hack API Back-end Tests', () => {
     assert.equal(statusBody.pathHistory.length, 1);
     assert.equal(statusBody.pathHistory[0].chosenDirection, 'LEFT');
     assert.equal(statusBody.pathHistory[0].isCorrect, true);
+    assert.equal(statusBody.createdAt, undefined);
+    assert.equal(statusBody.updatedAt, undefined);
+  });
+
+  test('Contrat OpenAPI : POST /api/game/answer rejette un index hors bornes (400) et une propriété inconnue', async () => {
+    const startRes = await fetch(`${baseUrl}/api/game/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fsq_token: 'tok_test_bounds' }),
+    });
+    const session = await startRes.json();
+
+    // Index hors bornes (999)
+    const outOfBoundsRes = await fetch(`${baseUrl}/api/game/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: session.sessionId,
+        questionId: session.currentQuestion.id,
+        answer: 999,
+        chosenDirection: 'LEFT',
+      }),
+    });
+    assert.equal(outOfBoundsRes.status, 400);
+    const outOfBoundsBody = await outOfBoundsRes.json();
+    assert.equal(outOfBoundsBody.error, 'VALIDATION_ERROR');
+    assert.equal(typeof outOfBoundsBody.message, 'string');
+
+    // Propriété supplémentaire non autorisée (additionalProperties: false)
+    const extraPropRes = await fetch(`${baseUrl}/api/game/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: session.sessionId,
+        questionId: session.currentQuestion.id,
+        answer: 1,
+        chosenDirection: 'LEFT',
+        extraField: true,
+      }),
+    });
+    assert.equal(extraPropRes.status, 400);
+    const extraPropBody = await extraPropRes.json();
+    assert.equal(extraPropBody.error, 'VALIDATION_ERROR');
+  });
+
+  test('Contrat OpenAPI : POST /api/game/answer retourne 409 SESSION_ALREADY_ENDED quand la partie est finie', async () => {
+    const startRes = await fetch(`${baseUrl}/api/game/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fsq_token: 'tok_test_409' }),
+    });
+    const session = await startRes.json();
+    let currentQ = session.currentQuestion;
+
+    for (let i = 0; i < 6; i++) {
+      const ansRes = await fetch(`${baseUrl}/api/game/answer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: session.sessionId,
+          questionId: currentQ.id,
+          answer: 3,
+          chosenDirection: 'LEFT',
+        }),
+      });
+      const data = await ansRes.json();
+      currentQ = data.nextQuestion;
+    }
+
+    // 7e tentative sur session terminée -> 409 Conflict
+    const conflictRes = await fetch(`${baseUrl}/api/game/answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: session.sessionId,
+        questionId: 'lvl1_q1',
+        answer: 1,
+        chosenDirection: 'LEFT',
+      }),
+    });
+    assert.equal(conflictRes.status, 409);
+    const conflictBody = await conflictRes.json();
+    assert.equal(conflictBody.error, 'SESSION_ALREADY_ENDED');
+    assert.equal(typeof conflictBody.message, 'string');
+  });
+
+  test('Contrat OpenAPI : GET /api/game/status/:sessionId retourne 404 SESSION_NOT_FOUND pour une session inconnue', async () => {
+    const res = await fetch(`${baseUrl}/api/game/status/00000000-0000-0000-0000-000000000000`);
+    assert.equal(res.status, 404);
+    const body = await res.json();
+    assert.equal(body.error, 'SESSION_NOT_FOUND');
+    assert.equal(typeof body.message, 'string');
   });
 });

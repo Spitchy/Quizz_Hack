@@ -14,7 +14,10 @@ class HubService {
    */
   async getPlayerInfo(fsqToken) {
     if (!fsqToken) {
-      throw new Error('fsq_token manquant');
+      const err = new Error("Le champ 'fsq_token' est requis.");
+      err.statusCode = 400;
+      err.code = 'VALIDATION_ERROR';
+      throw err;
     }
 
     // Mode Mock activé dans l'environnement
@@ -42,6 +45,13 @@ class HubService {
         signal: AbortSignal.timeout(5000),
       });
 
+      if (response.status === 401 || response.status === 403) {
+        const err = new Error('Le fsq_token fourni est invalide ou expiré.');
+        err.statusCode = 401;
+        err.code = 'INVALID_TOKEN';
+        throw err;
+      }
+
       if (!response.ok) {
         const errorBody = await response.text().catch(() => '');
         throw new Error(`Erreur Hub GET /api/v1/me (Statut ${response.status}): ${errorBody}`);
@@ -56,6 +66,10 @@ class HubService {
       };
     } catch (error) {
       console.error(`[HubService] Échec appel GET /api/v1/me : ${error.message}`);
+
+      if (error.statusCode === 401) {
+        throw error;
+      }
 
       // En environnement de dev si le hub n'est pas joignable, fallback sécurisé
       if (process.env.NODE_ENV !== 'production') {
@@ -139,7 +153,6 @@ class HubService {
       return {
         accepted: false,
         xpGained: 0,
-        syncError: error.message,
       };
     }
   }

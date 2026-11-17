@@ -130,14 +130,16 @@ class GameService {
   getCurrentQuestion(sessionId) {
     const session = sessionStore.getSession(sessionId);
     if (!session) {
-      const err = new Error(`Session '${sessionId}' introuvable.`);
+      const err = new Error(`Aucune session ne correspond à l'identifiant '${sessionId}'.`);
       err.statusCode = 404;
+      err.code = 'SESSION_NOT_FOUND';
       throw err;
     }
 
     if (session.gameStatus !== 'IN_PROGRESS') {
       const err = new Error(`La partie est terminée (${session.gameStatus}).`);
       err.statusCode = 400;
+      err.code = 'SESSION_ALREADY_ENDED';
       throw err;
     }
 
@@ -145,6 +147,7 @@ class GameService {
     if (!currentRaw) {
       const err = new Error('Aucune question disponible à cette intersection.');
       err.statusCode = 404;
+      err.code = 'QUESTION_NOT_FOUND';
       throw err;
     }
 
@@ -169,14 +172,16 @@ class GameService {
   async processAnswer({ sessionId, questionId, answer, chosenDirection }) {
     const session = sessionStore.getSession(sessionId);
     if (!session) {
-      const err = new Error(`Session '${sessionId}' introuvable.`);
+      const err = new Error(`Aucune session ne correspond à l'identifiant '${sessionId}'.`);
       err.statusCode = 404;
+      err.code = 'SESSION_NOT_FOUND';
       throw err;
     }
 
     if (session.gameStatus !== 'IN_PROGRESS') {
-      const err = new Error(`Action impossible : la partie est déjà terminée (${session.gameStatus}).`);
-      err.statusCode = 400;
+      const err = new Error('Cette session est terminée ; aucune réponse ne peut être soumise.');
+      err.statusCode = 409;
+      err.code = 'SESSION_ALREADY_ENDED';
       throw err;
     }
 
@@ -186,13 +191,17 @@ class GameService {
     if (!currentQuestion) {
       const err = new Error('Aucune question active à cette intersection.');
       err.statusCode = 400;
+      err.code = 'VALIDATION_ERROR';
       throw err;
     }
 
     // Vérification de cohérence questionId
-    if (questionId && currentQuestion.id !== questionId) {
-      const err = new Error(`Le questionId fourni (${questionId}) ne correspond pas à l'intersection active (${currentQuestion.id}).`);
+    if (!questionId || currentQuestion.id !== questionId) {
+      const err = new Error(
+        `Le questionId fourni (${questionId}) ne correspond pas à l'intersection active (${currentQuestion.id}).`,
+      );
       err.statusCode = 400;
+      err.code = 'VALIDATION_ERROR';
       throw err;
     }
 
@@ -202,14 +211,10 @@ class GameService {
     if (typeof answer === 'number') {
       isCorrect = answer === currentQuestion.correctAnswer;
     } else if (typeof answer === 'string') {
-      // Correspondance soit avec le texte exact du choix, soit avec l'index sous forme de string ("0", "1", ...)
-      const parsedNum = parseInt(answer, 10);
-      if (!isNaN(parsedNum)) {
-        isCorrect = parsedNum === currentQuestion.correctAnswer;
-      } else {
-        const expectedChoice = currentQuestion.choices[currentQuestion.correctAnswer];
-        isCorrect = expectedChoice && expectedChoice.trim().toLowerCase() === answer.trim().toLowerCase();
-      }
+      const expectedChoice = currentQuestion.choices[currentQuestion.correctAnswer];
+      isCorrect = Boolean(
+        expectedChoice && expectedChoice.trim().toLowerCase() === answer.trim().toLowerCase(),
+      );
     }
 
     // 2. Calcul du score et conséquences
@@ -337,8 +342,9 @@ class GameService {
   getGameStatus(sessionId) {
     const session = sessionStore.getSession(sessionId);
     if (!session) {
-      const err = new Error(`Session '${sessionId}' introuvable.`);
+      const err = new Error(`Aucune session ne correspond à l'identifiant '${sessionId}'.`);
       err.statusCode = 404;
+      err.code = 'SESSION_NOT_FOUND';
       throw err;
     }
 
@@ -357,8 +363,6 @@ class GameService {
       pathHistory: session.pathHistory,
       visualFeedback: session.visualFeedback,
       hubSyncResult: session.hubSyncResult,
-      createdAt: session.createdAt,
-      updatedAt: session.updatedAt,
     };
   }
 }

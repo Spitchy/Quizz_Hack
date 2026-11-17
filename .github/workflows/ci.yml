@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    name: contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix front
+
+      - name: Lint OpenAPI contract
+        run: npx --yes @stoplight/spectral-cli@6 lint -r .spectral.yaml contracts/openapi.yaml
+
+      - name: Generate API types
+        run: npm --prefix front run gen:api
+
+      - name: Verify generated API types are up to date
+        run: git diff --exit-code -- front/src/api/types.ts
+
+  breaking:
+    name: breaking
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compare contract against main
+        uses: oasdiff/oasdiff-action/breaking@main
+        with:
+          base: origin/main:contracts/openapi.yaml
+          revision: HEAD:contracts/openapi.yaml
+          fail-on: WARN
+          review: false
+
+  web:
+    name: web
+    needs: contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix front
+
+      - name: Typecheck frontend
+        run: npm --prefix front run typecheck
+
+      - name: Test frontend
+        run: npm --prefix front test
+
+      - name: Build frontend
+        run: npm --prefix front run build
+
+  api:
+    name: api
+    needs: contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: back/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --prefix back
+
+      - name: Check backend JavaScript syntax
+        run: find back -type f -name '*.js' -not -path 'back/node_modules/*' -print0 | xargs -0 -r -n1 node --check
+
+      - name: Test backend
+        run: npm --prefix back test
