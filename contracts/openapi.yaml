@@ -632,12 +632,18 @@ components:
         nextDirection:
           oneOf:
             - $ref: '#/components/schemas/Direction'
-            - type: 'null'
+            - type: string
+              nullable: true
+              enum:
+                - null
           description: Direction vers l'intersection suivante, ou `null` en fin de partie.
         nextQuestion:
           oneOf:
             - $ref: '#/components/schemas/Question'
-            - type: 'null'
+            - type: object
+              nullable: true
+              enum:
+                - null
           description: Question suivante, ou `null` en fin de partie.
         hubSyncResult:
           $ref: '#/components/schemas/HubSyncResult'

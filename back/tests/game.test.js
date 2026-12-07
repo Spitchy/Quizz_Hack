@@ -1,5 +1,8 @@
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+
+// Hub simulé pour les tests, avec ou sans fichier .env (comme en CI)
+process.env.MOCK_HUB = 'true';
 const app = require('../app');
 
 let server;
