@@ -26,3 +26,9 @@ export function corrupt(text: string, amount: number, random: () => number = Mat
 export function pad(value: number, width: number): string {
   return String(Math.max(0, Math.trunc(value))).padStart(width, '0')
 }
+
+/** 2026-12-07 → 07/12/2026 */
+export function frenchDate(date: string): string {
+  const [year, month, day] = date.split('-')
+  return `${day}/${month}/${year}`
+}

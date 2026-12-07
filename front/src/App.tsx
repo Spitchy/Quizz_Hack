@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { createGameApi, readApiConfig } from './api'
+import { createGameApi, readApiConfig, type DailyChallenge, type GameMode } from './api'
 import { preloadSounds, recordingReady } from './audio/bank'
 import { audioDebug, stopSounds, unlockAudio } from './audio/engine'
 import './app/app.css'
@@ -7,7 +7,7 @@ import { DEV_TOKEN, TIMING } from './app/config'
 import { DefeatOverlay, GameOverOverlay, VictoryOverlay, VictoryScreen } from './app/endings'
 import { SoundControl } from './app/SoundControl'
 import { beatSchedule, DEFEAT_TIMELINE, DOOR_TIMELINE, INTRO_TIMELINE, useTimeline, VICTORY_TIMELINE, type DefeatStage, type IntroStage } from './app/sequence'
-import { ErrorScreen, LoadingScreen, TitleScreen } from './app/screens'
+import { ErrorScreen, LeaderboardScreen, LoadingScreen, TitleScreen } from './app/screens'
 import {
   browserStore,
   clearSessionId,
@@ -35,6 +35,7 @@ const apiConfig = readApiConfig()
 const launch = readLaunch(window.location.href, apiConfig.mock ? DEV_TOKEN : null)
 if (launch.cleanUrl) window.history.replaceState(window.history.state, '', launch.cleanUrl)
 const store = browserStore()
+const api = createGameApi(apiConfig)
 
 function requestFullscreen() {
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {
@@ -43,9 +44,12 @@ function requestFullscreen() {
 }
 
 export default function App() {
-  const [game] = useState(() => createGameController(createGameApi(apiConfig)))
+  const [game] = useState(() => createGameController(api))
   const snapshot = useSyncExternalStore(game.subscribe, game.getSnapshot)
   const [entered, setEntered] = useState(false)
+  // Défi du jour : absent si le back ne le propose pas encore, l'écran-titre reste alors comme avant.
+  const [challenge, setChallenge] = useState<DailyChallenge | null>(null)
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false)
   const [launchError, setLaunchError] = useState<GameError | null>(null)
   const screen = toScreen(snapshot)
 
@@ -111,6 +115,23 @@ export default function App() {
     preloadSounds()
   }, [])
 
+  useEffect(() => {
+    let live = true
+    api
+      .getDailyChallenge()
+      .then((daily) => live && setChallenge(daily))
+      .catch(() => live && setChallenge(null))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  // Le classement du défi joué, ou celui du jour depuis l'écran-titre.
+  const challengeDate = snapshot.challengeDate
+  const loadLeaderboard = useCallback(() => api.getDailyLeaderboard({ date: challengeDate ?? undefined }), [challengeDate])
+  const closeLeaderboard = useCallback(() => setLeaderboardOpen(false), [])
+  const openLeaderboard = () => setLeaderboardOpen(true)
+
   // Outil de test, absent du build de production : rejouer l'intro, depuis une étape.
   const jumpIntro = intro.jump
   useEffect(() => {
@@ -166,7 +187,7 @@ export default function App() {
     return () => clearTimeout(id)
   }, [game, snapshot.phase, snapshot.lastAnswer])
 
-  const enter = async () => {
+  const enter = async (mode: GameMode = 'FREE') => {
     // Dans le clic : les navigateurs n'autorisent le son qu'après un geste du joueur.
     unlockAudio()
     requestFullscreen()
@@ -177,7 +198,7 @@ export default function App() {
       markIntroSeen(store)
       setIntroWanted(true)
     }
-    const result = await enterGame(game, launch.token, store)
+    const result = await enterGame(game, launch.token, store, mode)
     if (result === 'no-token') {
       setLaunchError(NO_TOKEN_ERROR)
     } else if (result === 'started' && !introSeen(store)) {
@@ -193,7 +214,9 @@ export default function App() {
       return
     }
     stopSounds()
-    void game.start(launch.token)
+    setLeaderboardOpen(false)
+    // Rejouer le défi reste possible, mais la nouvelle tentative n'est pas classée.
+    void game.start(launch.token, snapshot.mode)
   }
 
   const retry = () => {
@@ -210,7 +233,14 @@ export default function App() {
 
   let content
   if (!entered) {
-    content = <TitleScreen onEnter={() => void enter()} />
+    content = (
+      <TitleScreen
+        onEnter={() => void enter()}
+        challenge={challenge}
+        onDaily={() => void enter('DAILY')}
+        onLeaderboard={openLeaderboard}
+      />
+    )
   } else if (launchError) {
     content = <ErrorScreen error={launchError} />
   } else if (screen === 'error' && snapshot.error) {
@@ -235,9 +265,23 @@ export default function App() {
           onReachDoor={reachDoor}
         />
         {defeatStage && <DefeatOverlay stage={defeatStage} hits={hits} />}
-        {defeatStage === 'over' && <GameOverOverlay key={snapshot.sessionId} snapshot={snapshot} onReplay={replay} />}
+        {defeatStage === 'over' && (
+          <GameOverOverlay
+            key={snapshot.sessionId}
+            snapshot={snapshot}
+            onReplay={replay}
+            onLeaderboard={snapshot.mode === 'DAILY' ? openLeaderboard : undefined}
+          />
+        )}
         {victoryStage && <VictoryOverlay stage={victoryStage} />}
-        {victoryStage === 'screen' && <VictoryScreen key={snapshot.sessionId} snapshot={snapshot} onReplay={replay} />}
+        {victoryStage === 'screen' && (
+          <VictoryScreen
+            key={snapshot.sessionId}
+            snapshot={snapshot}
+            onReplay={replay}
+            onLeaderboard={snapshot.mode === 'DAILY' ? openLeaderboard : undefined}
+          />
+        )}
         {skippable && <div className="skip-hint">[ESPACE] PASSER</div>}
         {introWanted && <div className="intro-wake" aria-hidden onAnimationEnd={() => setIntroWanted(false)} />}
       </Suspense>
@@ -257,6 +301,7 @@ export default function App() {
       onContextMenu={(e) => e.preventDefault()}
     >
       {content}
+      {leaderboardOpen && <LeaderboardScreen load={loadLeaderboard} playerId={snapshot.playerId} onClose={closeLeaderboard} />}
       <SoundControl />
     </div>
   )
