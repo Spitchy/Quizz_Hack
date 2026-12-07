@@ -60,7 +60,7 @@ function usePointerLocked(): boolean {
 }
 
 export default function GameView({ game, snapshot, defeatStage, victoryStage, onReachDoor }: GameViewProps) {
-  const { question, phase, sessionId, totalIntersections } = snapshot
+  const { question, phase, sessionId, totalIntersections, mazeSeed } = snapshot
 
   // Le dossier refermé, une fois par partie : mémorisé pour survivre à une reprise,
   // oublié à la partie suivante (autre session).
@@ -89,11 +89,12 @@ export default function GameView({ game, snapshot, defeatStage, victoryStage, on
     document.body.classList.toggle('qh-blackout', pitchBlack)
     return () => document.body.classList.remove('qh-blackout')
   }, [pitchBlack])
-  // Le même sessionId redonne le même labyrinthe : une partie reprise retrouve ses lieux.
+  // Défi du jour : la graine du serveur, la même pour tous. Sinon, le même sessionId
+  // redonne le même labyrinthe : une partie reprise retrouve ses lieux.
   const maze = useMemo(() => {
-    const options = { seed: sessionId ?? 'local', entityCount: Math.max(1, totalIntersections) }
+    const options = { seed: mazeSeed ?? sessionId ?? 'local', entityCount: Math.max(1, totalIntersections) }
     return LAYOUT === 'corridor' ? generateCorridor(options) : generateMaze(options)
-  }, [sessionId, totalIntersections])
+  }, [mazeSeed, sessionId, totalIntersections])
   const distanceMaps = useMemo(() => entityDistanceMaps(maze), [maze])
   const radio = useMemo(() => radioSpot(maze), [maze])
 

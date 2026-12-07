@@ -1,4 +1,4 @@
-import type { Direction, GameApi } from '../api/client'
+import type { Direction, GameApi, GameMode } from '../api/client'
 import { toGameError } from './errors'
 import { initialSnapshot, reduce } from './reducer'
 import type { GameError, GameEvent, GameSnapshot } from './types'
@@ -10,8 +10,8 @@ import type { GameError, GameEvent, GameSnapshot } from './types'
 export interface GameController {
   getSnapshot(): GameSnapshot
   subscribe(listener: () => void): () => void
-  /** Ouvre une nouvelle session avec le jeton fourni par le Hub. */
-  start(fsqToken: string): Promise<void>
+  /** Ouvre une nouvelle session avec le jeton fourni par le Hub, libre par défaut. */
+  start(fsqToken: string, mode?: GameMode): Promise<void>
   /** Reprend une session existante (rechargement de page, désynchronisation). */
   resume(sessionId: string): Promise<void>
   /** Le joueur aborde une entité : la question courante s'affiche sur son panneau. */
@@ -59,13 +59,14 @@ export function createGameController(api: GameApi): GameController {
       return () => listeners.delete(listener)
     },
 
-    async start(fsqToken) {
+    async start(fsqToken, mode = 'FREE') {
       const before = snapshot
       dispatch({ type: 'START' })
       if (snapshot === before) return
       const current = ++epoch
       try {
-        const response = await api.startGame({ fsq_token: fsqToken })
+        // `mode` n'est envoyé que pour le défi : un back pas encore migré accepte toujours la partie libre.
+        const response = await api.startGame(mode === 'DAILY' ? { fsq_token: fsqToken, mode } : { fsq_token: fsqToken })
         if (current === epoch) dispatch({ type: 'STARTED', response })
       } catch (error) {
         if (current === epoch) dispatch({ type: 'FAILED', error: toGameError(error) })

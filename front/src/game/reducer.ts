@@ -1,4 +1,4 @@
-import type { GameStatus } from '../api/client'
+import type { GameStatus, GameStatusResponse, StartGameResponse } from '../api/client'
 import { contractViolation } from './errors'
 import type { GameEvent, GameSnapshot, Phase } from './types'
 
@@ -27,7 +27,21 @@ export const initialSnapshot: GameSnapshot = {
   encounters: [],
   lastAnswer: null,
   hubSyncResult: null,
+  mode: 'FREE',
+  ranked: false,
+  challengeDate: null,
+  mazeSeed: null,
   error: null,
+}
+
+/** Champs du défi du jour, facultatifs dans le contrat : un back qui ne les envoie pas donne une partie libre. */
+function challengeFields(res: StartGameResponse | GameStatusResponse) {
+  return {
+    mode: res.mode ?? 'FREE',
+    ranked: res.ranked ?? false,
+    challengeDate: res.challengeDate ?? null,
+    mazeSeed: res.mazeSeed ?? null,
+  } as const
 }
 
 const ENDED_PHASE: Record<Exclude<GameStatus, 'IN_PROGRESS'>, Phase> = {
@@ -67,6 +81,7 @@ export function reduce(state: GameSnapshot, event: GameEvent): GameSnapshot {
         maxErrors: gameState.maxErrors,
         visualFeedback: gameState.visualFeedback,
         question: currentQuestion,
+        ...challengeFields(event.response),
       }
     }
 
@@ -100,6 +115,7 @@ export function reduce(state: GameSnapshot, event: GameEvent): GameSnapshot {
         question: current?.question ?? null,
         encounters,
         hubSyncResult: status.hubSyncResult,
+        ...challengeFields(status),
         error: event.error ?? null,
       }
     }
