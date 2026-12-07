@@ -1,0 +1,5 @@
+# Breaking changes that oasdiff may skip.
+# OpenAPI 3.0 has no `type: 'null'`: nullable fields now use `nullable: true`.
+# The API still sends the same values, so these two changes are expected.
+POST /api/game/answer the `nextDirection/oneOf[subschema #2]` response's property `type` changed from `null` to `string` for status `200`
+POST /api/game/answer the `nextQuestion/oneOf[subschema #2]` response's property `type` changed from `null` to `object` for status `200`

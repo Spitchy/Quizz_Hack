@@ -58,6 +58,7 @@ jobs:
           base: origin/main:contracts/openapi.yaml
           revision: HEAD:contracts/openapi.yaml
           fail-on: WARN
+          err-ignore: .github/oasdiff-err-ignore.txt
           review: false
 
   web:
