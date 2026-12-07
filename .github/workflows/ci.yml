@@ -33,8 +33,8 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix front
 
-      - name: Lint OpenAPI contract
-        run: npx --yes @stoplight/spectral-cli@6 lint -r .spectral.yaml contracts/openapi.yaml
+      - name: Lint OpenAPI contracts
+        run: npx --yes @stoplight/spectral-cli@6 lint -r .spectral.yaml contracts/openapi.yaml contracts/integration-v1.yaml
 
       - name: Generate API types
         run: npm --prefix front run gen:api

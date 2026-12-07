@@ -20,6 +20,8 @@ class SessionStore {
 
     const session = {
       sessionId,
+      // Gardé pour envoyer le score au Hub en fin de partie, jamais renvoyé au front
+      fsqToken: initialData.fsqToken,
       playerId: initialData.playerId,
       pseudo: initialData.pseudo || 'Anonyme',
       playerHubLevel: initialData.level || 1,

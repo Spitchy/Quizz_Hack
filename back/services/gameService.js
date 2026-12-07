@@ -89,6 +89,7 @@ class GameService {
 
     // 3. Création de la session en mémoire
     const session = sessionStore.createSession({
+      fsqToken,
       playerId: playerInfo.playerId,
       pseudo: playerInfo.pseudo,
       level: playerInfo.level,
@@ -273,11 +274,10 @@ class GameService {
 
       // Synchronisation automatique de fin de partie avec le Hub
       hubSyncResult = await hubService.sendScore({
-        playerId: session.playerId,
+        fsqToken: session.fsqToken,
         score: newScore,
+        level: currentQuestion.level,
         gameStatus: nextGameStatus,
-        errors: newErrors,
-        currentLevel: currentQuestion.level,
       });
     }
     // Victoire : Toutes les questions complétées avec moins de 6 erreurs
@@ -291,11 +291,10 @@ class GameService {
 
       // Synchronisation automatique de fin de partie avec le Hub
       hubSyncResult = await hubService.sendScore({
-        playerId: session.playerId,
+        fsqToken: session.fsqToken,
         score: newScore,
+        level: currentQuestion.level,
         gameStatus: nextGameStatus,
-        errors: newErrors,
-        currentLevel: currentQuestion.level,
       });
     }
     // Continuation du jeu

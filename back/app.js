@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const gameRoutes = require('./routes/gameRoutes');
 const { errorHandler, notFoundHandler } = require('./middlewares/errorHandler');
+const manifest = require('../manifest.json');
 
 const app = express();
 
@@ -17,6 +18,11 @@ app.get('/health', (req, res) => {
     service: 'Quizz_Hack Back-End Game API',
     timestamp: new Date().toISOString(),
   });
+});
+
+// Manifeste lu par le Hub (schéma Manifest de contracts/integration-v1.yaml)
+app.get('/fsq-manifest.json', (req, res) => {
+  res.status(200).json(manifest);
 });
 
 // Montage des routes du jeu

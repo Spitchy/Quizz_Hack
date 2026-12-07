@@ -150,7 +150,7 @@ export interface components {
         };
         /** @description Informations de profil du joueur, fournies par le Hub. */
         Player: {
-            /** @example player_mock_001 */
+            /** @example p_1 */
             playerId: string;
             /** @example ShadowRunner */
             pseudo: string;
@@ -315,6 +315,36 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Le Hub limite les appels (429), réessayer dans quelques secondes. */
+        HubRateLimited: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": "HUB_RATE_LIMITED",
+                 *       "message": "Le Hub reçoit trop de requêtes, réessayez dans quelques secondes."
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Le Hub est injoignable ou a renvoyé une erreur. */
+        HubUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": "HUB_UNAVAILABLE",
+                 *       "message": "Le Hub est injoignable, réessayez plus tard."
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Ressource introuvable (session ou question inconnue). */
         NotFound: {
             headers: {
@@ -393,7 +423,7 @@ export interface operations {
                      * @example {
                      *       "sessionId": "a81bc81b-dead-beef-4242-abcdef123456",
                      *       "player": {
-                     *         "playerId": "player_mock_001",
+                     *         "playerId": "p_1",
                      *         "pseudo": "ShadowRunner",
                      *         "level": 1
                      *       },
@@ -430,6 +460,8 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["HubRateLimited"];
+            502: components["responses"]["HubUnavailable"];
         };
     };
     getCurrentQuestion: {
@@ -546,7 +578,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "sessionId": "a81bc81b-dead-beef-4242-abcdef123456",
-                     *       "playerId": "player_mock_001",
+                     *       "playerId": "p_1",
                      *       "pseudo": "ShadowRunner",
                      *       "gameStatus": "IN_PROGRESS",
                      *       "currentLevel": 2,

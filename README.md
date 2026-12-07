@@ -58,6 +58,27 @@ Le jeton remplace celui que donne normalement le Hub. `.env.example` active le H
 - **La partie ne démarre pas** : vérifiez que le back tourne toujours dans le terminal 1.
 - **Port déjà utilisé** : fermez l'autre instance sur 3000 ou 5173, puis relancez.
 
+## Brancher le Hub
+
+Le back parle au Hub selon [`contracts/integration-v1.yaml`](contracts/integration-v1.yaml) : `GET /api/v1/me` puis `POST /api/v1/scores`. Le trajet du jeton et l'emplacement de la clé sont décrits dans [`docs/architecture.md`](docs/architecture.md).
+
+**Hub simulé par Prism** (un troisième terminal) :
+
+```bash
+npm --prefix back run hub:mock
+```
+
+Puis dans `back/.env` : `MOCK_HUB=false` et `HUB_API_URL=http://localhost:4010`, et relancez le back.
+
+**Vrai Hub** : dans `back/.env`, `MOCK_HUB=false`, `HUB_API_URL=<adresse du Hub>` et `X_GAME_KEY=<gameKey>`. Ouvrez ensuite le jeu avec le jeton de bac à sable : `http://localhost:5173/?fsq_token=<jeton>`. En fin de partie, le Hub doit répondre `201` avec `xpGained: 0`.
+
+Vérifications :
+
+```bash
+curl -s localhost:3000/fsq-manifest.json   # manifeste du jeu, contractVersion "1.0"
+grep -rE "fsq_[A-Za-z0-9_-]{30,}" front/src front/dist front/.env.example && echo "CLÉ EXPOSÉE"   # rien
+```
+
 ## Tester en local sans le back
 
 Dans `front/.env.local` :
@@ -72,7 +93,7 @@ Puis `npm run dev` dans `front/`, http://localhost:5173 et **[ ENTRER ]** : faux
 
 | Variable (`front/.env.local`) | Effet |
 | --- | --- |
-| `VITE_API_MOCK=true` | joue sans le back ni jeton |
+| `VITE_API_MOCK=true` | joue sans le back ni jeton : MSW intercepte les requêtes (`?fsq_token=invalid` pour voir l'écran d'erreur) |
 | `VITE_MAZE_LAYOUT=corridor` | couloir droit au lieu du labyrinthe |
 | `VITE_SHOW_ANSWERS=true` | bonnes réponses cochées (avec le faux serveur seulement) |
 | `VITE_API_BASE_URL=...` | adresse du back, `http://localhost:3000` par défaut |

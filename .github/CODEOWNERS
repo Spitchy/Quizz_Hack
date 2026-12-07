@@ -1,2 +1,6 @@
-# Replace these placeholders with the actual GitHub organization/team slugs.
-/contracts/ @YOUR_ORG/frontend @YOUR_ORG/backend
+# Front : Ishak · Back : Mathias et Rémi
+/front/ @MessaoudiIshak
+/back/ @Spitchy @DevloCore
+
+# Les contrats appartiennent aux deux sous-groupes
+/contracts/ @MessaoudiIshak @Spitchy @DevloCore
