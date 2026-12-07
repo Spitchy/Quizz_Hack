@@ -43,5 +43,15 @@ export function createMockHandlers(baseUrl: string, api: GameApi = createMockApi
     http.get(`${root}/api/game/status/:sessionId`, ({ params }) =>
       respond(() => api.getGameStatus(String(params.sessionId))),
     ),
+
+    http.get(`${root}/api/game/daily-challenge`, () => respond(() => api.getDailyChallenge())),
+
+    http.get(`${root}/api/game/leaderboard/daily`, ({ request }) => {
+      const params = new URL(request.url).searchParams
+      const limit = params.get('limit')
+      return respond(() =>
+        api.getDailyLeaderboard({ date: params.get('date') ?? undefined, limit: limit === null ? undefined : Number(limit) }),
+      )
+    }),
   ]
 }

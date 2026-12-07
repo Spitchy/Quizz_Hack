@@ -188,6 +188,8 @@ describe('createGameController — erreurs', () => {
       getCurrentQuestion: fail,
       submitAnswer: fail,
       getGameStatus: fail,
+      getDailyChallenge: fail,
+      getDailyLeaderboard: fail,
       ...overrides,
     }
   }
