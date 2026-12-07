@@ -237,10 +237,13 @@ export interface components {
             errors: number;
             maxErrors: number;
             visualFeedback: components["schemas"]["VisualFeedback"];
-            /** @description Direction vers l'intersection suivante, ou `null` en fin de partie. */
-            nextDirection: components["schemas"]["Direction"] | null;
+            /**
+             * @description Direction vers l'intersection suivante, ou `null` en fin de partie.
+             * @enum {string|null}
+             */
+            nextDirection: "LEFT" | "RIGHT" | null;
             /** @description Question suivante, ou `null` en fin de partie. */
-            nextQuestion: components["schemas"]["Question"] | null;
+            nextQuestion: components["schemas"]["Question"] | (never | null);
             hubSyncResult: components["schemas"]["HubSyncResult"];
         };
         /** @description Statut complet d'une session de jeu. */
