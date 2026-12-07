@@ -1,0 +1,9 @@
+{
+  "id": "guess-or-die",
+  "name": "Guess or Die",
+  "team": "ishak-mathias-remi",
+  "theme": "cybersecurite",
+  "url": "http://localhost:5173/",
+  "levels": 5,
+  "contractVersion": "1.0"
+}
