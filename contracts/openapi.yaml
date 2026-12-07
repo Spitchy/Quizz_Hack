@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Quizz_Hack Game API
-  version: 1.0.0
+  version: 1.1.0
   description: >
     Contrat d'API pour Quizz_Hack — un jeu de quiz horrifique à la première
     personne dans un labyrinthe. Le client (moteur 3D) consomme cette API pour
@@ -302,6 +302,88 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/game/daily-challenge:
+    get:
+      operationId: getDailyChallenge
+      summary: Consulter le défi du jour
+      description: >
+        Retourne le défi du jour : le même labyrinthe (même graine) et les
+        mêmes questions pour tous les joueurs. Le jour change à minuit, heure
+        de Paris. Pour jouer le défi, appeler `startGame` avec `mode: DAILY`.
+      tags:
+        - Game
+      responses:
+        '200':
+          description: Défi du jour.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyChallenge'
+              example:
+                challengeId: daily-2026-12-07
+                date: '2026-12-07'
+                mazeSeed: guess-or-die-2026-12-07
+                totalIntersections: 10
+                scoreMax: 1000
+                endsAt: '2026-12-07T23:00:00.000Z'
+
+  /api/game/leaderboard/daily:
+    get:
+      operationId: getDailyLeaderboard
+      summary: Consulter le classement du jour
+      description: >
+        Classement du défi du jour, distinct du classement général du Hub.
+        Seule la première partie `DAILY` terminée de chaque joueur dans la
+        journée est classée (`ranked: true`). Ordre : score décroissant, puis
+        erreurs croissantes, puis heure de fin la plus tôt. Les joueurs sans
+        partie classée n'apparaissent pas. Une date future renvoie `400`.
+      tags:
+        - Game
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Jour du défi (AAAA-MM-JJ, heure de Paris). Par défaut, aujourd'hui.
+          schema:
+            type: string
+            format: date
+          example: '2026-12-07'
+        - name: limit
+          in: query
+          required: false
+          description: Nombre maximum de joueurs renvoyés, les mieux classés d'abord.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        '200':
+          description: Classement du jour, vide si personne n'a encore terminé le défi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyLeaderboard'
+              example:
+                challengeId: daily-2026-12-07
+                date: '2026-12-07'
+                totalPlayers: 2
+                entries:
+                  - rank: 1
+                    playerId: p_20
+                    pseudo: sandbox
+                    score: 760
+                    errors: 1
+                    finishedAt: '2026-12-07T14:12:30.000Z'
+                  - rank: 2
+                    playerId: p_42
+                    pseudo: Neo
+                    score: 520
+                    errors: 3
+                    finishedAt: '2026-12-07T13:58:02.000Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
 components:
   schemas:
 
@@ -505,7 +587,9 @@ components:
 
     StartGameRequest:
       type: object
-      description: Corps de requête pour démarrer une session.
+      description: >
+        Corps de requête pour démarrer une session. Sans `mode`, la partie est
+        libre (`FREE`), comme avant le défi du jour.
       additionalProperties: false
       required:
         - fsq_token
@@ -514,10 +598,15 @@ components:
           type: string
           description: Jeton d'identification du joueur, émis par le Hub.
           minLength: 1
+        mode:
+          $ref: '#/components/schemas/GameMode'
 
     StartGameResponse:
       type: object
-      description: Réponse au démarrage d'une session.
+      description: >
+        Réponse au démarrage d'une session. `mode`, `ranked`, `challengeDate`
+        et `mazeSeed` sont facultatifs pour que le front actuel continue de
+        fonctionner pendant la migration.
       additionalProperties: false
       required:
         - sessionId
@@ -534,6 +623,24 @@ components:
           $ref: '#/components/schemas/GameState'
         currentQuestion:
           $ref: '#/components/schemas/Question'
+        mode:
+          $ref: '#/components/schemas/GameMode'
+        ranked:
+          type: boolean
+          description: >
+            `true` si la partie compte au classement du jour : première partie
+            `DAILY` du joueur dans la journée. Toujours `false` en `FREE`.
+        challengeDate:
+          type: string
+          format: date
+          nullable: true
+          description: Jour du défi pour une partie `DAILY`, `null` pour une partie libre.
+        mazeSeed:
+          type: string
+          minLength: 1
+          description: >
+            Graine du labyrinthe à générer, la même pour tous en `DAILY`.
+            Absente : le front garde son comportement actuel (graine = sessionId).
 
     CurrentQuestionResponse:
       type: object
@@ -712,6 +819,122 @@ components:
           $ref: '#/components/schemas/VisualFeedback'
         hubSyncResult:
           $ref: '#/components/schemas/HubSyncResult'
+        mode:
+          $ref: '#/components/schemas/GameMode'
+        ranked:
+          type: boolean
+          description: >
+            `true` si la partie compte au classement du jour : première partie
+            `DAILY` du joueur dans la journée. Toujours `false` en `FREE`.
+        challengeDate:
+          type: string
+          format: date
+          nullable: true
+          description: Jour du défi pour une partie `DAILY`, `null` pour une partie libre.
+        mazeSeed:
+          type: string
+          minLength: 1
+          description: >
+            Graine du labyrinthe à générer, la même pour tous en `DAILY`.
+            Absente : le front garde son comportement actuel (graine = sessionId).
+
+    GameMode:
+      type: string
+      description: >
+        Type de partie. `FREE` : partie libre, un labyrinthe différent à chaque
+        fois. `DAILY` : défi du jour, le même labyrinthe pour tous.
+      enum:
+        - FREE
+        - DAILY
+
+    DailyChallenge:
+      type: object
+      description: Le défi du jour, identique pour tous les joueurs.
+      additionalProperties: false
+      required:
+        - challengeId
+        - date
+        - mazeSeed
+        - totalIntersections
+        - scoreMax
+        - endsAt
+      properties:
+        challengeId:
+          type: string
+          pattern: '^daily-[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        date:
+          type: string
+          format: date
+          description: Jour du défi, heure de Paris.
+        mazeSeed:
+          type: string
+          minLength: 1
+          description: Graine du labyrinthe, la même pour tous les joueurs du jour.
+        totalIntersections:
+          type: integer
+          minimum: 1
+        scoreMax:
+          type: integer
+          minimum: 0
+        endsAt:
+          type: string
+          format: date-time
+          description: Fin du défi (minuit, heure de Paris).
+
+    LeaderboardEntry:
+      type: object
+      description: Un joueur classé au défi du jour.
+      additionalProperties: false
+      required:
+        - rank
+        - playerId
+        - pseudo
+        - score
+        - errors
+        - finishedAt
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+        playerId:
+          type: string
+        pseudo:
+          type: string
+        score:
+          type: integer
+          minimum: 0
+        errors:
+          type: integer
+          minimum: 0
+          maximum: 6
+        finishedAt:
+          type: string
+          format: date-time
+
+    DailyLeaderboard:
+      type: object
+      description: Classement d'un défi du jour.
+      additionalProperties: false
+      required:
+        - challengeId
+        - date
+        - totalPlayers
+        - entries
+      properties:
+        challengeId:
+          type: string
+          pattern: '^daily-[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        date:
+          type: string
+          format: date
+        totalPlayers:
+          type: integer
+          minimum: 0
+          description: Nombre total de joueurs classés ce jour-là, même au-delà de `limit`.
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaderboardEntry'
 
     HealthStatus:
       type: object

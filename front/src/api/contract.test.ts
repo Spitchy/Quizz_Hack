@@ -12,6 +12,8 @@ const responses: [string, string, number, string | undefined, SchemaName][] = [
   ['/api/game/answer', 'post', 200, 'defaite', 'SubmitAnswerResponse'],
   ['/api/game/answer', 'post', 409, undefined, 'Error'],
   ['/api/game/status/{sessionId}', 'get', 200, undefined, 'GameStatusResponse'],
+  ['/api/game/daily-challenge', 'get', 200, undefined, 'DailyChallenge'],
+  ['/api/game/leaderboard/daily', 'get', 200, undefined, 'DailyLeaderboard'],
 ]
 
 describe('contracts/openapi.yaml', () => {
@@ -36,5 +38,20 @@ describe('contracts/openapi.yaml', () => {
     expect(
       schemaErrors('VisualFeedback', { signBroken: false, entityState: 'HAPPY', lightsOff: false }),
     ).not.toEqual([])
+  })
+
+  it('défi du jour : les champs de session restent facultatifs pour le front actuel', () => {
+    const body = responseExample('/api/game/start', 'post', 201) as object
+    expect(schemaErrors('StartGameResponse', body)).toEqual([])
+    expect(
+      schemaErrors('StartGameResponse', {
+        ...body,
+        mode: 'DAILY',
+        ranked: true,
+        challengeDate: '2026-12-07',
+        mazeSeed: 'guess-or-die-2026-12-07',
+      }),
+    ).toEqual([])
+    expect(schemaErrors('StartGameRequest', { fsq_token: 'x', mode: 'WEEKLY' })).not.toEqual([])
   })
 })

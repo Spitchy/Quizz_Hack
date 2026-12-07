@@ -104,6 +104,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/game/daily-challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulter le défi du jour
+         * @description Retourne le défi du jour : le même labyrinthe (même graine) et les mêmes questions pour tous les joueurs. Le jour change à minuit, heure de Paris. Pour jouer le défi, appeler `startGame` avec `mode: DAILY`.
+         */
+        get: operations["getDailyChallenge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/game/leaderboard/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consulter le classement du jour
+         * @description Classement du défi du jour, distinct du classement général du Hub. Seule la première partie `DAILY` terminée de chaque joueur dans la journée est classée (`ranked: true`). Ordre : score décroissant, puis erreurs croissantes, puis heure de fin la plus tôt. Les joueurs sans partie classée n'apparaissent pas. Une date future renvoie `400`.
+         */
+        get: operations["getDailyLeaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -195,18 +235,29 @@ export interface components {
             /** Format: date-time */
             timestamp: string;
         };
-        /** @description Corps de requête pour démarrer une session. */
+        /** @description Corps de requête pour démarrer une session. Sans `mode`, la partie est libre (`FREE`), comme avant le défi du jour. */
         StartGameRequest: {
             /** @description Jeton d'identification du joueur, émis par le Hub. */
             fsq_token: string;
+            mode?: components["schemas"]["GameMode"];
         };
-        /** @description Réponse au démarrage d'une session. */
+        /** @description Réponse au démarrage d'une session. `mode`, `ranked`, `challengeDate` et `mazeSeed` sont facultatifs pour que le front actuel continue de fonctionner pendant la migration. */
         StartGameResponse: {
             /** Format: uuid */
             sessionId: string;
             player: components["schemas"]["Player"];
             gameState: components["schemas"]["GameState"];
             currentQuestion: components["schemas"]["Question"];
+            mode?: components["schemas"]["GameMode"];
+            /** @description `true` si la partie compte au classement du jour : première partie `DAILY` du joueur dans la journée. Toujours `false` en `FREE`. */
+            ranked?: boolean;
+            /**
+             * Format: date
+             * @description Jour du défi pour une partie `DAILY`, `null` pour une partie libre.
+             */
+            challengeDate?: string | null;
+            /** @description Graine du labyrinthe à générer, la même pour tous en `DAILY`. Absente : le front garde son comportement actuel (graine = sessionId). */
+            mazeSeed?: string;
         };
         /** @description Réponse à la ré-interrogation de la question courante. */
         CurrentQuestionResponse: {
@@ -260,6 +311,58 @@ export interface components {
             pathHistory: components["schemas"]["PathHistoryEntry"][];
             visualFeedback: components["schemas"]["VisualFeedback"];
             hubSyncResult: components["schemas"]["HubSyncResult"];
+            mode?: components["schemas"]["GameMode"];
+            /** @description `true` si la partie compte au classement du jour : première partie `DAILY` du joueur dans la journée. Toujours `false` en `FREE`. */
+            ranked?: boolean;
+            /**
+             * Format: date
+             * @description Jour du défi pour une partie `DAILY`, `null` pour une partie libre.
+             */
+            challengeDate?: string | null;
+            /** @description Graine du labyrinthe à générer, la même pour tous en `DAILY`. Absente : le front garde son comportement actuel (graine = sessionId). */
+            mazeSeed?: string;
+        };
+        /**
+         * @description Type de partie. `FREE` : partie libre, un labyrinthe différent à chaque fois. `DAILY` : défi du jour, le même labyrinthe pour tous.
+         * @enum {string}
+         */
+        GameMode: "FREE" | "DAILY";
+        /** @description Le défi du jour, identique pour tous les joueurs. */
+        DailyChallenge: {
+            challengeId: string;
+            /**
+             * Format: date
+             * @description Jour du défi, heure de Paris.
+             */
+            date: string;
+            /** @description Graine du labyrinthe, la même pour tous les joueurs du jour. */
+            mazeSeed: string;
+            totalIntersections: number;
+            scoreMax: number;
+            /**
+             * Format: date-time
+             * @description Fin du défi (minuit, heure de Paris).
+             */
+            endsAt: string;
+        };
+        /** @description Un joueur classé au défi du jour. */
+        LeaderboardEntry: {
+            rank: number;
+            playerId: string;
+            pseudo: string;
+            score: number;
+            errors: number;
+            /** Format: date-time */
+            finishedAt: string;
+        };
+        /** @description Classement d'un défi du jour. */
+        DailyLeaderboard: {
+            challengeId: string;
+            /** Format: date */
+            date: string;
+            /** @description Nombre total de joueurs classés ce jour-là, même au-delà de `limit`. */
+            totalPlayers: number;
+            entries: components["schemas"]["LeaderboardEntry"][];
         };
         /** @description État de santé du service. */
         HealthStatus: {
@@ -612,6 +715,90 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getDailyChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Défi du jour. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "challengeId": "daily-2026-12-07",
+                     *       "date": "2026-12-07",
+                     *       "mazeSeed": "guess-or-die-2026-12-07",
+                     *       "totalIntersections": 10,
+                     *       "scoreMax": 1000,
+                     *       "endsAt": "2026-12-07T23:00:00.000Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["DailyChallenge"];
+                };
+            };
+        };
+    };
+    getDailyLeaderboard: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Jour du défi (AAAA-MM-JJ, heure de Paris). Par défaut, aujourd'hui.
+                 * @example 2026-12-07
+                 */
+                date?: string;
+                /** @description Nombre maximum de joueurs renvoyés, les mieux classés d'abord. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Classement du jour, vide si personne n'a encore terminé le défi. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "challengeId": "daily-2026-12-07",
+                     *       "date": "2026-12-07",
+                     *       "totalPlayers": 2,
+                     *       "entries": [
+                     *         {
+                     *           "rank": 1,
+                     *           "playerId": "p_20",
+                     *           "pseudo": "sandbox",
+                     *           "score": 760,
+                     *           "errors": 1,
+                     *           "finishedAt": "2026-12-07T14:12:30.000Z"
+                     *         },
+                     *         {
+                     *           "rank": 2,
+                     *           "playerId": "p_42",
+                     *           "pseudo": "Neo",
+                     *           "score": 520,
+                     *           "errors": 3,
+                     *           "finishedAt": "2026-12-07T13:58:02.000Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["DailyLeaderboard"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
         };
     };
 }
