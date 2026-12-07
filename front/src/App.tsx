@@ -70,9 +70,9 @@ export default function App() {
   const [leaderboardOpen, setLeaderboardOpen] = useState(false)
   const [briefing, setBriefing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [storedRankedDay] = useState(readRankedDay)
-  // Tentative classée en cours ou déjà jouée dans ce navigateur.
-  const rankedDay = snapshot.mode === 'DAILY' && snapshot.ranked ? snapshot.challengeDate : storedRankedDay
+  // Tentative classée en cours, ou déjà jouée dans ce navigateur (relue à chaque
+  // rendu : elle a pu être enregistrée pendant la partie qu'on vient de quitter).
+  const rankedDay = snapshot.mode === 'DAILY' && snapshot.ranked ? snapshot.challengeDate : readRankedDay()
   const [launchError, setLaunchError] = useState<GameError | null>(null)
   const screen = toScreen(snapshot)
 
