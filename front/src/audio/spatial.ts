@@ -73,6 +73,8 @@ export const VOICES: Record<Archetype, VoiceProfile> = {
   crawler: { bed: 'bed-crawler', gain: 0.75, ref: 1.6, anger: 'anger-crawler', scream: 'scream-crawler', step: 'step-skitter', height: 0.4 },
   child: { bed: 'bed-child', gain: 0.52, ref: 1.4, anger: 'anger-child', scream: 'scream-child', step: 'step-small', height: 1.1 },
   tall: { bed: 'bed-tall', gain: 1, ref: 3, anger: 'anger-tall', scream: 'scream-tall', step: 'step-heavy', height: 2.4 },
+  // Le Confiné respire dans un masque : souffle de l'Employé, cri du Mannequin, bottes lourdes.
+  hazmat: { bed: 'bed-crt', gain: 0.8, ref: 1.6, anger: 'anger-mannequin', scream: 'scream-mannequin', step: 'step-heavy', height: 1.8 },
 }
 
 /** Niveau de la présence selon l'humeur : elle enfle avec la colère. */

@@ -25,6 +25,7 @@ const STYLES: Record<Archetype, readonly SignBreak[]> = {
   child: ['crumple', 'throw'],
   crt: ['crumple', 'smash'],
   cluster: ['devour', 'crumple'],
+  hazmat: ['crumple', 'smash'],
 }
 
 /** Le geste de cette entité : déterminé par son apparence, donc stable d'une image à l'autre. */

@@ -13,6 +13,7 @@ import type { RadioSpot } from '../maze/radioSpot'
 import type { ScareLane } from '../maze/scareLane'
 import { Effects } from './Effects'
 import { entityLook, SIGN_HEIGHT, WALL_CLEARANCE, type EntityLook } from './entities/archetypes'
+import { sceneTheme, THEME_LOOK } from './theme'
 import { breakFor } from './entities/signBreak'
 import { Entity, type DefeatRole, type Reaction } from './Entity'
 import { EYE_HEIGHT, PALETTE } from './layout'
@@ -196,14 +197,17 @@ function MazeContents(props: MazeSceneProps) {
   const { maze, radio, frozen, scare, paperGone, snapshot, highlight, answer, defeatStage, victoryStage } = props
   const { onNearEntity, onPlayerMoved, onHoverChoice, onPickChoice } = props
   const world = toWorldState(snapshot)
+  const theme = sceneTheme(snapshot.mode)
+  const quarantine = theme === 'quarantine'
+  const themeLook = THEME_LOOK[theme]
 
   const placements = useMemo(
     () =>
       maze.entities.map((spot) => {
-        const look = entityLook(maze.seed, spot.id)
+        const look = entityLook(maze.seed, spot.id, quarantine)
         return { id: spot.id, look, signY: SIGN_HEIGHT[look.archetype] * look.scale, ...entityPlacement(spot, WALL_CLEARANCE[look.archetype]) }
       }),
-    [maze],
+    [maze, quarantine],
   )
   const slots = placements.map((p) => toEntityState(snapshot, p.id))
   const obstacles: Circle[] = placements
@@ -260,9 +264,9 @@ function MazeContents(props: MazeSceneProps) {
 
   return (
     <>
-      <color attach="background" args={[PALETTE.void]} />
-      <fogExp2 attach="fog" args={[PALETTE.void, 0.12]} />
-      <ambientLight color="#4a4026" intensity={world.lightsOff || pitchBlack ? 0 : 0.02} />
+      <color key={`bg-${theme}`} attach="background" args={[themeLook.fog]} />
+      <fogExp2 key={`fog-${theme}`} attach="fog" args={[themeLook.fog, themeLook.fogDensity]} />
+      <ambientLight color={themeLook.ambient} intensity={world.lightsOff || pitchBlack ? 0 : 0.02} />
       <LightSurge active={victoryStage === 'release'} />
 
       <PlayerController
@@ -283,7 +287,14 @@ function MazeContents(props: MazeSceneProps) {
         scare={scare ? { stage: scare.stage, yaw: scare.lane.yaw } : null}
       />
 
-      <MazeWorld maze={maze} danger={world.danger} dark={world.lightsOff} surge={victoryStage === 'release' ? 1 : 0} scare={scareStage} />
+      <MazeWorld
+        maze={maze}
+        danger={world.danger}
+        dark={world.lightsOff}
+        surge={victoryStage === 'release' ? 1 : 0}
+        scare={scareStage}
+        theme={theme}
+      />
       {radio && <RadioCorner spot={radio} dark={world.lightsOff || pitchBlack} blackout={pitchBlack} paperGone={paperGone} />}
       <ScareDoctor stage={scareStage} lane={scare?.lane ?? null} />
       <KickLeg stage={scareStage} />
@@ -342,8 +353,8 @@ function SceneContents(props: MazeSceneProps) {
     () =>
       snapshot.encounters
         .filter((e) => e.isCorrect)
-        .map((e) => ({ id: e.entity, look: entityLook(maze.seed, e.entity) })),
-    [snapshot.encounters, maze.seed],
+        .map((e) => ({ id: e.entity, look: entityLook(maze.seed, e.entity, snapshot.mode === 'DAILY') })),
+    [snapshot.encounters, maze.seed, snapshot.mode],
   )
 
   if (world === 'wake' && defeatStage) {

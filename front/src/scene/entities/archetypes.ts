@@ -4,8 +4,9 @@ import { createRandom, hashSeed, pick } from '../../maze/random'
 // colère, démarche, attaque). Les dix entités d'une partie se les partagent,
 // jamais deux fois le même à la suite. Pur : testable sans Three.js.
 
-export type Archetype = 'tall' | 'mannequin' | 'crawler' | 'child' | 'crt' | 'cluster'
+export type Archetype = 'tall' | 'mannequin' | 'crawler' | 'child' | 'crt' | 'cluster' | 'hazmat'
 
+/** Les monstres des parties libres. Le Confiné n'apparaît qu'au défi du jour. */
 export const ARCHETYPES: readonly Archetype[] = ['tall', 'mannequin', 'crawler', 'child', 'crt', 'cluster']
 
 export const ARCHETYPE_NAMES: Record<Archetype, string> = {
@@ -15,6 +16,7 @@ export const ARCHETYPE_NAMES: Record<Archetype, string> = {
   child: "L'Enfant",
   crt: "L'Employé",
   cluster: "L'Amas",
+  hazmat: 'Le Confiné',
 }
 
 export interface Palette {
@@ -56,6 +58,12 @@ const PALETTES: Record<Archetype, readonly Palette[]> = {
     { body: '#3a1d3a', secondary: '#6b3a6b', glow: '#e8f0d0' },
     { body: '#5c4a22', secondary: '#8a7238', glow: '#f2f2e0' },
   ],
+  // Combinaisons jaune, orange et blanche ; caoutchouc sombre ; yeux pâles derrière la visière.
+  hazmat: [
+    { body: '#d1b62c', secondary: '#1f211d', glow: '#eaf2d6' },
+    { body: '#c9692a', secondary: '#23201c', glow: '#f2ead0' },
+    { body: '#cfd2cb', secondary: '#273434', glow: '#cfe6f2' },
+  ],
 }
 
 /**
@@ -69,6 +77,7 @@ export const WALL_CLEARANCE: Record<Archetype, number> = {
   child: 0.55,
   crt: 0.7,
   cluster: 0.8,
+  hazmat: 0.8,
 }
 
 /** Hauteur du centre du panneau tenu par chaque monstre (m). */
@@ -79,6 +88,7 @@ export const SIGN_HEIGHT: Record<Archetype, number> = {
   child: 1.72,
   crt: 1.38,
   cluster: 1.48,
+  hazmat: 1.38,
 }
 
 export interface EntityLook {
@@ -92,12 +102,13 @@ export interface EntityLook {
   watches: boolean
 }
 
-export function entityLook(seed: number, id: number): EntityLook {
+export function entityLook(seed: number, id: number, quarantine = false): EntityLook {
   const random = createRandom(hashSeed(`${seed}:${id}`))
-  // Rotation des archétypes avec un décalage propre à la partie : tous
-  // représentés sur dix entités, jamais deux identiques de suite.
+  // Parties libres : rotation des archétypes avec un décalage propre à la partie,
+  // tous représentés sur dix entités, jamais deux identiques de suite.
+  // Défi du jour (quarantaine) : uniquement des Confinés, la même équipe pour tous.
   const offset = hashSeed(String(seed)) % ARCHETYPES.length
-  const archetype = ARCHETYPES[(id + offset) % ARCHETYPES.length]
+  const archetype: Archetype = quarantine ? 'hazmat' : ARCHETYPES[(id + offset) % ARCHETYPES.length]
   return {
     archetype,
     palette: pick(random, PALETTES[archetype]),
