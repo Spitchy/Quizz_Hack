@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const config = require('../config/env');
 const sessionStore = require('../models/sessionStore');
+const dailyLeaderboardStore = require('../models/dailyLeaderboardStore');
 const hubService = require('./hubService');
 
 // Chargement du fichier data/questions.json
@@ -371,6 +372,8 @@ class GameService {
       nextQuestion = null;
       nextDirection = null;
 
+      this.recordDailyResultIfRanked(session, { score: newScore, errors: newErrors });
+
       // Synchronisation automatique de fin de partie avec le Hub
       hubSyncResult = await hubService.sendScore({
         fsqToken: session.fsqToken,
@@ -388,6 +391,8 @@ class GameService {
       visualFeedback.lightsOff = false;
       nextQuestion = null;
       nextDirection = null;
+
+      this.recordDailyResultIfRanked(session, { score: newScore, errors: newErrors });
 
       // Synchronisation automatique de fin de partie avec le Hub
       hubSyncResult = await hubService.sendScore({
@@ -468,6 +473,38 @@ class GameService {
       challengeDate: session.challengeDate,
       mazeSeed: session.mazeSeed,
     };
+  }
+
+  /**
+   * Enregistre le résultat au classement du jour si la session est une partie DAILY classée
+   * et que le joueur n'a pas encore de résultat classé ce jour-là.
+   * @param {Object} session
+   * @param {{ score: number, errors: number }} finalStats
+   */
+  recordDailyResultIfRanked(session, { score, errors }) {
+    if (session.mode !== 'DAILY' || session.ranked !== true) {
+      return;
+    }
+
+    const now = new Date();
+    const challengeDate = session.challengeDate || dailyLeaderboardStore.getParisDateString(now);
+
+    dailyLeaderboardStore.recordResult(challengeDate, {
+      playerId: session.playerId,
+      pseudo: session.pseudo,
+      score,
+      errors,
+      finishedAt: now.toISOString(),
+    });
+  }
+
+  /**
+   * Retourne le classement du défi du jour pour une date et une limite données.
+   * @param {{ date: string, limit: number }} params
+   * @returns {Object}
+   */
+  getDailyLeaderboard({ date, limit }) {
+    return dailyLeaderboardStore.getLeaderboard(date, limit);
   }
 }
 

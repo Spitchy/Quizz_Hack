@@ -3,10 +3,25 @@
  * Conformes aux schémas de contracts/openapi.yaml (additionalProperties: false, bornes, types)
  */
 
+const { getParisDateString } = require('../models/dailyLeaderboardStore');
+
 const ALLOWED_START_KEYS = new Set(['fsq_token', 'mode']);
 const VALID_GAME_MODES = new Set(['FREE', 'DAILY']);
 const ALLOWED_ANSWER_KEYS = new Set(['sessionId', 'questionId', 'answer', 'chosenDirection']);
 const VALID_DIRECTIONS = new Set(['LEFT', 'RIGHT']);
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const INTEGER_REGEX = /^-?\d+$/;
+
+function isValidCalendarDate(dateStr) {
+  if (!DATE_REGEX.test(dateStr)) return false;
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+}
 
 function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -99,10 +114,43 @@ function validateSessionIdParam(req, res, next) {
   next();
 }
 
+function validateDailyLeaderboard(req, res, next) {
+  const todayParis = getParisDateString();
+  const rawDate = req.query.date;
+  const rawLimit = req.query.limit;
+
+  let date = todayParis;
+  if (rawDate !== undefined && rawDate !== '') {
+    if (typeof rawDate !== 'string' || !isValidCalendarDate(rawDate)) {
+      return sendValidationError(res, "Le paramètre 'date' doit être une date valide au format AAAA-MM-JJ.");
+    }
+    if (rawDate > todayParis) {
+      return sendValidationError(res, "Le paramètre 'date' ne peut pas être dans le futur.");
+    }
+    date = rawDate;
+  }
+
+  let limit = 10;
+  if (rawLimit !== undefined && rawLimit !== '') {
+    if (typeof rawLimit !== 'string' || !INTEGER_REGEX.test(rawLimit)) {
+      return sendValidationError(res, "Le paramètre 'limit' doit être un entier compris entre 1 et 50.");
+    }
+    const parsedLimit = Number(rawLimit);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 50) {
+      return sendValidationError(res, "Le paramètre 'limit' doit être un entier compris entre 1 et 50.");
+    }
+    limit = parsedLimit;
+  }
+
+  req.leaderboardQuery = { date, limit };
+  next();
+}
+
 module.exports = {
   validateStart,
   validateQuestion,
   validateAnswer,
   validateSessionIdParam,
+  validateDailyLeaderboard,
 };
 
