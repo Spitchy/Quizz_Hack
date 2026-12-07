@@ -1,11 +1,15 @@
 import {
   ApiError,
   type CurrentQuestionResponse,
+  type DailyChallenge,
+  type DailyLeaderboard,
   type Direction,
   type GameApi,
+  type GameMode,
   type GameStatus,
   type GameStatusResponse,
   type HubSyncResult,
+  type LeaderboardEntry,
   type PathHistoryEntry,
   type Player,
   type Question,
@@ -150,7 +154,7 @@ const MAX_ERRORS = 6
 /** Jeton que le mock refuse (401), pour tester l'écran d'erreur. */
 export const MOCK_INVALID_TOKEN = 'invalid'
 
-const MOCK_PLAYER: Player ={ playerId: 'p_1', pseudo: 'ShadowRunner', level: 1 }
+const MOCK_PLAYER: Player = { playerId: 'p_1', pseudo: 'ShadowRunner', level: 1 }
 
 interface MockSession {
   sessionId: string
@@ -164,7 +168,32 @@ interface MockSession {
   visualFeedback: VisualFeedback
   pathHistory: PathHistoryEntry[]
   hubSyncResult: HubSyncResult
+  mode: GameMode
+  ranked: boolean
+  /** Jour du défi (`DAILY`), `null` pour une partie libre. */
+  challengeDate: string | null
 }
+
+/** Jour au format AAAA-MM-JJ, heure de Paris : le défi change à minuit à Paris. */
+export function parisDate(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Paris',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date)
+}
+
+/** Prochain minuit à Paris (les fuseaux de Paris changent d'heure pile, d'où le pas d'une heure). */
+function nextParisMidnight(date: Date): Date {
+  const today = parisDate(date)
+  let t = Math.ceil(date.getTime() / 3_600_000) * 3_600_000
+  while (parisDate(new Date(t)) === today) t += 3_600_000
+  return new Date(t)
+}
+
+const dailySeed = (date: string) => `guess-or-die-${date}`
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 export interface MockApiOptions {
   questions?: readonly MockQuestion[]
@@ -215,6 +244,19 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
     now = () => new Date(),
   } = options
   const sessions = new Map<string, MockSession>()
+  /** Joueurs ayant déjà une tentative classée, par jour (`date:playerId`). */
+  const rankedAttempts = new Set<string>()
+  /** Parties classées terminées, par jour. */
+  const dailyResults = new Map<string, Omit<LeaderboardEntry, 'rank'>[]>()
+
+  function sessionFields(session: MockSession) {
+    return {
+      mode: session.mode,
+      ranked: session.ranked,
+      challengeDate: session.challengeDate,
+      ...(session.challengeDate ? { mazeSeed: dailySeed(session.challengeDate) } : {}),
+    }
+  }
 
   // Chaque appel renvoie une copie : le front ne peut pas muter l'état du "serveur".
   async function respond<T>(compute: () => T): Promise<T> {
@@ -238,7 +280,7 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
         timestamp: now().toISOString(),
       })),
 
-    startGame: ({ fsq_token }) =>
+    startGame: ({ fsq_token, mode = 'FREE' }) =>
       respond((): StartGameResponse => {
         if (typeof fsq_token !== 'string' || fsq_token.length === 0) {
           throw validationError("Le champ 'fsq_token' est requis.")
@@ -247,6 +289,13 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
         if (fsq_token === MOCK_INVALID_TOKEN) {
           throw new ApiError(401, 'INVALID_TOKEN', 'Le fsq_token fourni est invalide ou expiré.')
         }
+        if (mode !== 'FREE' && mode !== 'DAILY') {
+          throw validationError("Le champ 'mode' doit valoir 'FREE' ou 'DAILY'.")
+        }
+        const challengeDate = mode === 'DAILY' ? parisDate(now()) : null
+        const attemptKey = `${challengeDate}:${MOCK_PLAYER.playerId}`
+        const ranked = challengeDate !== null && !rankedAttempts.has(attemptKey)
+        if (ranked) rankedAttempts.add(attemptKey)
         const session: MockSession = {
           sessionId: createId(),
           player: { ...MOCK_PLAYER },
@@ -259,6 +308,9 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
           visualFeedback: { signBroken: false, entityState: 'CALM', lightsOff: false },
           pathHistory: [],
           hubSyncResult: null,
+          mode,
+          ranked,
+          challengeDate,
         }
         sessions.set(session.sessionId, session)
 
@@ -277,6 +329,7 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
             visualFeedback: session.visualFeedback,
           },
           currentQuestion: toPublicQuestion(questions[0]),
+          ...sessionFields(session),
         }
       }),
 
@@ -350,6 +403,17 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
 
         if (session.gameStatus !== 'IN_PROGRESS') {
           session.hubSyncResult = { accepted: true, xpGained: Math.floor(session.score / 10) }
+          if (session.ranked && session.challengeDate) {
+            const results = dailyResults.get(session.challengeDate) ?? []
+            results.push({
+              playerId: session.player.playerId,
+              pseudo: session.player.pseudo,
+              score: session.score,
+              errors: session.errors,
+              finishedAt: now().toISOString(),
+            })
+            dailyResults.set(session.challengeDate, results)
+          }
         }
 
         return {
@@ -385,6 +449,40 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
           pathHistory: session.pathHistory,
           visualFeedback: session.visualFeedback,
           hubSyncResult: session.hubSyncResult,
+          ...sessionFields(session),
+        }
+      }),
+
+    getDailyChallenge: () =>
+      respond((): DailyChallenge => {
+        const date = parisDate(now())
+        return {
+          challengeId: `daily-${date}`,
+          date,
+          mazeSeed: dailySeed(date),
+          totalIntersections: questions.length,
+          scoreMax: SCORE_MAX,
+          endsAt: nextParisMidnight(now()).toISOString(),
+        }
+      }),
+
+    getDailyLeaderboard: ({ date = parisDate(now()), limit = 10 } = {}) =>
+      respond((): DailyLeaderboard => {
+        if (!DATE_PATTERN.test(date) || date > parisDate(now())) {
+          throw validationError("Le paramètre 'date' doit être un jour passé ou aujourd'hui (AAAA-MM-JJ).")
+        }
+        if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+          throw validationError("Le paramètre 'limit' doit être un entier entre 1 et 50.")
+        }
+        // Score décroissant, puis erreurs croissantes, puis heure de fin la plus tôt.
+        const sorted = [...(dailyResults.get(date) ?? [])].sort(
+          (a, b) => b.score - a.score || a.errors - b.errors || a.finishedAt.localeCompare(b.finishedAt),
+        )
+        return {
+          challengeId: `daily-${date}`,
+          date,
+          totalPlayers: sorted.length,
+          entries: sorted.slice(0, limit).map((entry, i) => ({ rank: i + 1, ...entry })),
         }
       }),
   }

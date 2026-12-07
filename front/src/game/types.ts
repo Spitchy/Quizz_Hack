@@ -1,5 +1,6 @@
 import type {
   CurrentQuestionResponse,
+  GameMode,
   GameStatus,
   GameStatusResponse,
   HubSyncResult,
@@ -82,6 +83,14 @@ export interface GameSnapshot {
   encounters: Encounter[]
   lastAnswer: LastAnswer | null
   hubSyncResult: HubSyncResult
+  /** Partie libre ou défi du jour ; `FREE` si le serveur ne le précise pas. */
+  mode: GameMode
+  /** La partie compte au classement du jour. */
+  ranked: boolean
+  /** Jour du défi (AAAA-MM-JJ) pour une partie `DAILY`. */
+  challengeDate: string | null
+  /** Graine du labyrinthe donnée par le serveur ; sinon le labyrinthe dépend du sessionId. */
+  mazeSeed: string | null
   error: GameError | null
 }
 

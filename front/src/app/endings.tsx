@@ -12,9 +12,17 @@ function hubLine({ hubSyncResult }: GameSnapshot): string {
   return hubSyncResult.accepted ? `HUB · +${hubSyncResult.xpGained} XP` : 'HUB · SCORE REFUSÉ'
 }
 
+/** Défi du jour : la partie compte-t-elle au classement ? Vide pour une partie libre. */
+function challengeLine({ mode, ranked }: GameSnapshot): string {
+  if (mode !== 'DAILY') return ''
+  return ranked ? 'DÉFI DU JOUR · PARTIE CLASSÉE' : 'DÉFI DU JOUR · NON CLASSÉE (DÉJÀ TENTÉ AUJOURD\'HUI)'
+}
+
 interface EndingProps {
   snapshot: GameSnapshot
   onReplay: () => void
+  /** Ouvre le classement du jour (parties `DAILY` seulement). */
+  onLeaderboard?: () => void
 }
 
 // --- Défaite ------------------------------------------------------------------
@@ -130,7 +138,7 @@ function VirusOverlay({ settled }: { settled: boolean }) {
   )
 }
 
-export function GameOverOverlay({ snapshot, onReplay }: EndingProps) {
+export function GameOverOverlay({ snapshot, onReplay, onLeaderboard }: EndingProps) {
   const prompt = useRef<HTMLButtonElement>(null)
   useEffect(() => prompt.current?.focus(), [])
 
@@ -141,10 +149,16 @@ export function GameOverOverlay({ snapshot, onReplay }: EndingProps) {
         {`INFECTION 100%   ERREURS ${snapshot.errors}/${snapshot.maxErrors}\n`}
         {`SCORE ${pad(snapshot.score, 4)} / ${snapshot.scoreMax}\n`}
         {hubLine(snapshot)}
+        {challengeLine(snapshot) && `\n${challengeLine(snapshot)}`}
       </p>
       <button ref={prompt} type="button" className="prompt" onClick={onReplay}>
         [ RECOMMENCER ]
       </button>
+      {onLeaderboard && (
+        <button type="button" className="prompt prompt--small" onClick={onLeaderboard}>
+          [ CLASSEMENT DU JOUR ]
+        </button>
+      )}
     </div>
   )
 }
@@ -273,7 +287,7 @@ const POLLEN = Array.from({ length: 34 }, (_, i) => ({
   size: 2 + (i % 4),
 }))
 
-export function VictoryScreen({ snapshot, onReplay }: EndingProps) {
+export function VictoryScreen({ snapshot, onReplay, onLeaderboard }: EndingProps) {
   const score = useCountUp(snapshot.score, 1800, 1400)
   const freed = snapshot.encounters.filter((e) => e.isCorrect).length + (snapshot.lastAnswer?.isCorrect ? 1 : 0)
   return (
@@ -307,10 +321,16 @@ export function VictoryScreen({ snapshot, onReplay }: EndingProps) {
           <span>{`SCORE ${pad(score, 4)} / ${snapshot.scoreMax}`}</span>
           <span>{`ENTITÉS LIBÉRÉES ${freed}/${snapshot.totalIntersections}   ERREURS ${snapshot.errors}/${snapshot.maxErrors}`}</span>
           <span className="victory__xp">{hubLine(snapshot)}</span>
+          {challengeLine(snapshot) && <span>{challengeLine(snapshot)}</span>}
         </p>
         <button type="button" className="prompt victory__replay" onClick={onReplay} autoFocus>
           [ REJOUER ]
         </button>
+        {onLeaderboard && (
+          <button type="button" className="prompt prompt--small victory__replay" onClick={onLeaderboard}>
+            [ CLASSEMENT DU JOUR ]
+          </button>
+        )}
       </div>
     </div>
   )

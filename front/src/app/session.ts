@@ -1,3 +1,4 @@
+import type { GameMode } from '../api/client'
 import type { GameController } from '../game/controller'
 import { FSQ_TOKEN_PARAM, readFsqToken } from '../game/token'
 import type { GameError } from '../game/types'
@@ -116,20 +117,22 @@ export type EnterResult = 'resumed' | 'started' | 'no-token'
 
 /**
  * Entrée dans le jeu : reprend la session mémorisée si elle existe encore,
- * sinon en ouvre une nouvelle avec le jeton du Hub.
+ * sinon en ouvre une nouvelle avec le jeton du Hub. Le défi du jour ouvre
+ * toujours une nouvelle partie.
  */
 export async function enterGame(
   game: GameController,
   token: string | null,
   store: KeyValueStore | null,
+  mode: GameMode = 'FREE',
 ): Promise<EnterResult> {
-  const stored = loadSessionId(store)
+  const stored = mode === 'FREE' ? loadSessionId(store) : null
   if (stored) {
     await game.resume(stored)
     if (game.getSnapshot().phase !== 'error') return 'resumed'
     clearSessionId(store)
   }
   if (!token) return 'no-token'
-  await game.start(token)
+  await game.start(token, mode)
   return 'started'
 }

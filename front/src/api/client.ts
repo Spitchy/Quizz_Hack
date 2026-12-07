@@ -21,6 +21,16 @@ export type SubmitAnswerResponse = Schemas['SubmitAnswerResponse']
 export type GameStatusResponse = Schemas['GameStatusResponse']
 export type HealthStatus = Schemas['HealthStatus']
 export type ApiErrorBody = Schemas['Error']
+export type GameMode = Schemas['GameMode']
+export type DailyChallenge = Schemas['DailyChallenge']
+export type DailyLeaderboard = Schemas['DailyLeaderboard']
+export type LeaderboardEntry = Schemas['LeaderboardEntry']
+
+/** Paramètres de `getDailyLeaderboard` : sans `date`, le serveur prend le jour courant. */
+export interface DailyLeaderboardQuery {
+  date?: string
+  limit?: number
+}
 
 /** Une fonction par endpoint du contrat. Implémentée par le client HTTP et par le mock. */
 export interface GameApi {
@@ -29,6 +39,8 @@ export interface GameApi {
   getCurrentQuestion(sessionId: string): Promise<CurrentQuestionResponse>
   submitAnswer(body: SubmitAnswerRequest): Promise<SubmitAnswerResponse>
   getGameStatus(sessionId: string): Promise<GameStatusResponse>
+  getDailyChallenge(): Promise<DailyChallenge>
+  getDailyLeaderboard(query?: DailyLeaderboardQuery): Promise<DailyLeaderboard>
 }
 
 /** Code utilisé quand le serveur n'est pas joignable (aucune réponse HTTP). */
@@ -119,5 +131,15 @@ export function createHttpApi({ baseUrl, fetch: fetchImpl }: HttpApiOptions): Ga
 
     getGameStatus: (sessionId) =>
       getJson<GameStatusResponse>(`/api/game/status/${encodeURIComponent(sessionId)}`),
+
+    getDailyChallenge: () => getJson<DailyChallenge>('/api/game/daily-challenge'),
+
+    getDailyLeaderboard: ({ date, limit } = {}) => {
+      const params = new URLSearchParams()
+      if (date) params.set('date', date)
+      if (limit !== undefined) params.set('limit', String(limit))
+      const query = params.toString()
+      return getJson<DailyLeaderboard>(`/api/game/leaderboard/daily${query ? `?${query}` : ''}`)
+    },
   }
 }
