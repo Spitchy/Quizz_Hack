@@ -630,12 +630,12 @@ components:
         visualFeedback:
           $ref: '#/components/schemas/VisualFeedback'
         nextDirection:
-          type: string
-          nullable: true
-          enum:
-            - LEFT
-            - RIGHT
-            - null
+          oneOf:
+            - $ref: '#/components/schemas/Direction'
+            - type: string
+              nullable: true
+              enum:
+                - null
           description: Direction vers l'intersection suivante, ou `null` en fin de partie.
         nextQuestion:
           oneOf:
