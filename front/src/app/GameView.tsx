@@ -14,16 +14,18 @@ import { readApiConfig } from '../api'
 import { playSound } from '../audio/engine'
 import { useSoundDirector } from '../audio/useSoundDirector'
 import { mockCorrectAnswer } from '../api/mock'
-import { directionFromTurn, readMazeLayout, readShowAnswers } from './config'
+import { directionFromTurn, readMazeLayout, readShowAnswers, readTestMap } from './config'
 import { SCARE_TIMELINE, useTimeline, type DefeatStage, type ScareStage, type VictoryStage } from './sequence'
 import { browserStore, loadScaredSession, saveScaredSession } from './session'
 import { Hud } from './Hud'
 import { VictimFileOverlay } from './FileOverlay'
+import { TestMap } from './TestMap'
 
 // Vue de jeu : labyrinthe 3D + HUD + saisie (déplacement, aborder une entité,
 // répondre sur son panneau). Chargée à la demande : c'est elle qui embarque Three.js.
 
 const LAYOUT = readMazeLayout(import.meta.env.VITE_MAZE_LAYOUT, window.location.search)
+const TEST_MAP = readTestMap(import.meta.env.DEV, import.meta.env.VITE_TEST_MAP, window.location.search)
 const SHOW_ANSWERS = readShowAnswers(
   import.meta.env.DEV,
   readApiConfig().mock,
@@ -42,6 +44,10 @@ interface GameViewProps {
   victoryStage: VictoryStage | null
   /** Le joueur est arrivé devant la porte de la pièce blanche. */
   onReachDoor: () => void
+  /** Ouvre le menu pour quitter la partie. */
+  onMenu: () => void
+  /** Menu ouvert : le joueur ne bouge plus. */
+  paused: boolean
 }
 
 interface Pick {
@@ -59,7 +65,7 @@ function usePointerLocked(): boolean {
   return locked
 }
 
-export default function GameView({ game, snapshot, defeatStage, victoryStage, onReachDoor }: GameViewProps) {
+export default function GameView({ game, snapshot, defeatStage, victoryStage, onReachDoor, onMenu, paused }: GameViewProps) {
   const { question, phase, sessionId, totalIntersections, mazeSeed } = snapshot
 
   // Le dossier refermé, une fois par partie : mémorisé pour survivre à une reprise,
@@ -180,6 +186,9 @@ export default function GameView({ game, snapshot, defeatStage, victoryStage, on
         } else if (e.code === 'KeyE' && canRead) {
           e.preventDefault()
           openFile()
+        } else if (e.key === 'Escape' && !paused) {
+          e.preventDefault()
+          onMenu()
         }
         return
       }
@@ -204,7 +213,7 @@ export default function GameView({ game, snapshot, defeatStage, victoryStage, on
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase, question, near, engage, answer, keyPick, hover, game, reading, canRead, scaring, openFile, closeFile])
+  }, [phase, question, near, engage, answer, keyPick, hover, game, reading, canRead, scaring, openFile, closeFile, paused, onMenu])
 
   const highlight =
     phase === 'question'
@@ -221,7 +230,7 @@ export default function GameView({ game, snapshot, defeatStage, victoryStage, on
       <MazeScene
         maze={maze}
         radio={radio}
-        frozen={reading || !canWalk(scareStage)}
+        frozen={reading || paused || !canWalk(scareStage)}
         scare={scaring ? { stage: scareStage, lane: lane ?? NO_LANE } : null}
         paperGone={scared && (!scaring || fileVanished(scareStage))}
         exitRoom={EXIT_ROOM}
@@ -244,8 +253,10 @@ export default function GameView({ game, snapshot, defeatStage, victoryStage, on
           canEngage={phase === 'exploring' && near !== null && !scaring}
           canRead={canRead && near === null}
           mouseLook={mouseLook}
+          onMenu={onMenu}
         />
       )}
+      {TEST_MAP && canWalk(scareStage) && <TestMap maze={maze} snapshot={snapshot} tile={tile} yaw={yaw} />}
       {reading && <VictimFileOverlay pseudo={snapshot.pseudo} />}
     </>
   )

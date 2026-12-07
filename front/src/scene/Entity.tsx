@@ -11,6 +11,7 @@ import { CrtSuit } from './entities/CrtSuit'
 import { Disintegration } from './entities/Disintegration'
 import { sampleCloud, type ParticleCloud } from './entities/particles'
 import { FleshCluster } from './entities/FleshCluster'
+import { Hazmat } from './entities/Hazmat'
 import { Mannequin } from './entities/Mannequin'
 import { breakFor, writeGesture } from './entities/signBreak'
 import {
@@ -40,6 +41,7 @@ const MODELS: Record<Archetype, ComponentType<ArchetypeProps>> = {
   child: RaincoatChild,
   crt: CrtSuit,
   cluster: FleshCluster,
+  hazmat: Hazmat,
 }
 
 /** Matières propres à chaque monstre : peau mate, plastique lustré, chair humide… */
@@ -50,6 +52,7 @@ const SURFACE: Record<Archetype, { roughness: number; metalness: number }> = {
   child: { roughness: 0.45, metalness: 0 },
   crt: { roughness: 0.9, metalness: 0 },
   cluster: { roughness: 0.35, metalness: 0.08 },
+  hazmat: { roughness: 0.55, metalness: 0.02 },
 }
 
 const ANGRY_EYES = new Color(PALETTE.danger).multiplyScalar(2.4)

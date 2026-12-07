@@ -166,11 +166,130 @@
   margin: 0;
 }
 
+/* Briefing du défi : fiche d'accès à la zone en quarantaine. */
+.briefing {
+  --quarantine: #ff5a44;
+}
+
+.briefing__alert {
+  margin: 0;
+  color: var(--quarantine);
+  letter-spacing: 0.15em;
+  animation: blink 1.4s steps(2, jump-none) infinite;
+}
+
+.briefing__card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-width: 44rem;
+  padding: 1.2rem 1.6rem;
+  border: 1px solid rgba(255, 90, 68, 0.55);
+  background:
+    repeating-linear-gradient(-45deg, rgba(217, 184, 28, 0.08) 0 14px, transparent 14px 28px),
+    rgba(40, 6, 6, 0.55);
+  text-align: left;
+}
+
+.briefing__card .terminal {
+  margin: 0;
+}
+
+.briefing__rules {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 0.25rem;
+  font-size: clamp(1rem, 2.6vw, 1.3rem);
+}
+
+.briefing__rules li::marker {
+  content: '▸ ';
+  color: var(--quarantine);
+}
+
+.briefing__ranked {
+  color: var(--quarantine);
+}
+
+.briefing__start {
+  color: var(--quarantine);
+}
+
+.hud__quarantine {
+  color: #ff5a44;
+  text-shadow: 0 0 8px rgba(255, 58, 36, 0.5);
+}
+
+.daily__quarantine {
+  color: #ff5a44;
+  text-shadow: 0 0 10px rgba(255, 58, 36, 0.45);
+}
+
 .daily__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem 1.5rem;
+}
+
+/* Menu pendant la partie : par-dessus le labyrinthe, qui reste visible derrière. */
+.quit {
+  z-index: 15;
+  background: rgba(10, 10, 12, 0.82);
+}
+
+.hud__menu {
+  pointer-events: auto;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin-top: 0.4rem;
+  opacity: 0.6;
+  text-shadow: inherit;
+}
+
+.hud__menu:hover,
+.hud__menu:focus-visible {
+  opacity: 1;
+  outline: none;
+  color: var(--halo);
+}
+
+/* Plan de test (dev) : petit en haut au centre, grand au milieu de l'écran. */
+.test-map {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  background: none;
+  border: 1px solid rgba(232, 228, 216, 0.35);
+  font: inherit;
+  color: var(--text);
+}
+
+.test-map--big {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 12;
+}
+
+.test-map canvas {
+  display: block;
+}
+
+.test-map__label {
+  font-size: 0.85rem;
+  opacity: 0.7;
+  padding-bottom: 4px;
 }
 
 /* Classement du jour : par-dessus tout, y compris les fins de partie. */

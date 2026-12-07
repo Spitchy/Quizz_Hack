@@ -25,6 +25,8 @@ export interface GameController {
   answer(choice: number, direction: Direction): Promise<void>
   /** Fin de la réaction de l'entité : le joueur reprend l'exploration. */
   continueExploring(): void
+  /** Abandonne la partie (retour au menu) : les réponses encore en route sont ignorées. */
+  quit(): void
 }
 
 export function createGameController(api: GameApi): GameController {
@@ -111,5 +113,10 @@ export function createGameController(api: GameApi): GameController {
     disengage: () => dispatch({ type: 'DISENGAGE' }),
 
     continueExploring: () => dispatch({ type: 'CONTINUE' }),
+
+    quit() {
+      epoch++
+      dispatch({ type: 'RESET' })
+    },
   }
 }

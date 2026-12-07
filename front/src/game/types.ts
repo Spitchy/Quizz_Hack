@@ -109,4 +109,6 @@ export type GameEvent =
   | { type: 'SUBMIT'; choice: number }
   | { type: 'ANSWERED'; choice: number; response: SubmitAnswerResponse }
   | { type: 'CONTINUE' }
+  /** Le joueur quitte la partie pour le menu principal. */
+  | { type: 'RESET' }
   | { type: 'FAILED'; error: GameError }

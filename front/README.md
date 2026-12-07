@@ -23,6 +23,7 @@ Puis `npm run dev`, http://localhost:5173 et **[ ENTRER ]**. Relancez `npm run d
 | `VITE_API_MOCK` | `true` ou `false` | `true` : faux serveur intégré, sans le back ni jeton. MSW intercepte les requêtes du vrai client HTTP ; `?fsq_token=invalid` affiche l'écran d'erreur | `false` |
 | `VITE_MAZE_LAYOUT` | `corridor` ou `maze` | `corridor` : les entités alignées dans un couloir droit, sinon le labyrinthe généré | `maze` |
 | `VITE_SHOW_ANSWERS` | `true` ou `false` | `true` : bonne réponse cochée sur les panneaux. Ne marche qu'en dev et avec le faux serveur, car le vrai back n'envoie jamais les réponses | `false` |
+| `VITE_TEST_MAP` | `true` ou `false` | `true` : plan de test en haut de l'écran, le labyrinthe vu de dessus avec les monstres en points rouges (gris une fois franchis) et le joueur en flèche jaune. Clic ou `[TAB]` pour l'agrandir. Dev seulement, aussi avec `?map` | `false` |
 | `VITE_API_BASE_URL` | une adresse | adresse du back, ignorée avec le faux serveur | `http://localhost:3000` |
 
 ### Options dans l'URL

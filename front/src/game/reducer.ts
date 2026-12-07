@@ -182,6 +182,9 @@ export function reduce(state: GameSnapshot, event: GameEvent): GameSnapshot {
       }
     }
 
+    case 'RESET':
+      return initialSnapshot
+
     case 'FAILED':
       if (state.phase === 'submitting' && event.error.retryable) {
         // Le panneau reste lisible : le joueur peut renvoyer sa réponse.

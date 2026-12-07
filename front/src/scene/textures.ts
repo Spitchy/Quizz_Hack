@@ -68,7 +68,7 @@ function toTexture(el: HTMLCanvasElement, repeat?: [number, number]) {
   return texture
 }
 
-export type WallpaperVariant = 'normal' | 'damp' | 'dark'
+export type WallpaperVariant = 'normal' | 'damp' | 'dark' | 'quarantine'
 
 /**
  * Papier peint jaune des Backrooms : rayures fines, motif discret, taches.
@@ -76,8 +76,8 @@ export type WallpaperVariant = 'normal' | 'damp' | 'dark'
  */
 export function wallpaperTexture(variant: WallpaperVariant = 'normal', repeat: [number, number] = [1, 1]) {
   const [el, ctx] = canvas(512, 512)
-  const rand = seeded(variant === 'normal' ? 7 : variant === 'damp' ? 11 : 17)
-  ctx.fillStyle = variant === 'dark' ? PALETTE.wallDim : PALETTE.wall
+  const rand = seeded(variant === 'normal' ? 7 : variant === 'damp' ? 11 : variant === 'dark' ? 17 : 23)
+  ctx.fillStyle = variant === 'dark' ? PALETTE.wallDim : variant === 'quarantine' ? '#9c946c' : PALETTE.wall
   ctx.fillRect(0, 0, 512, 512)
   for (let x = 0; x < 512; x += 32) {
     ctx.fillStyle = 'rgba(90,70,20,0.10)'
@@ -121,8 +121,79 @@ export function wallpaperTexture(variant: WallpaperVariant = 'normal', repeat: [
     ctx.fillRect(0, 300, 512, 212)
   }
 
+  if (variant === 'quarantine') quarantineMarks(ctx, rand)
+
   grain(ctx, 512, 512, variant === 'dark' ? 34 : 22, rand)
   return toTexture(el, repeat)
+}
+
+/** Défi du jour : ruban de chantier déchiré, pochoir, symbole biologique, jours comptés au mur. */
+function quarantineMarks(ctx: CanvasRenderingContext2D, rand: () => number) {
+  stains(ctx, 512, 512, 9, 'rgba(60,30,20,0.28)', rand)
+
+  // Ruban jaune et noir à hauteur de hanche, avec des trous.
+  const y = 318
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, y, 512, 34)
+  ctx.clip()
+  ctx.fillStyle = '#d9b81c'
+  ctx.fillRect(0, y, 512, 34)
+  ctx.fillStyle = '#16130c'
+  for (let x = -40; x < 552; x += 40) {
+    ctx.beginPath()
+    ctx.moveTo(x, y + 34)
+    ctx.lineTo(x + 20, y + 34)
+    ctx.lineTo(x + 54, y)
+    ctx.lineTo(x + 34, y)
+    ctx.fill()
+  }
+  ctx.restore()
+  ctx.fillStyle = '#9c946c'
+  for (let i = 0; i < 3; i++) ctx.fillRect(60 + i * 160 + rand() * 60, y - 2, 10 + rand() * 18, 38)
+
+  // Pochoir à la bombe : deux passes décalées pour le flou de la peinture.
+  ctx.font = 'bold 54px "Courier New", monospace'
+  ctx.textAlign = 'center'
+  for (const [dx, alpha] of [
+    [2, 0.25],
+    [0, 0.6],
+  ] as const) {
+    ctx.fillStyle = `rgba(130,18,12,${alpha})`
+    ctx.fillText('QUARANTAINE', 256 + dx, 168 + dx)
+  }
+
+  // Symbole biologique simplifié : trois anneaux autour d'un cercle.
+  ctx.strokeStyle = 'rgba(130,18,12,0.55)'
+  ctx.lineWidth = 6
+  const cx = 256
+  const cy = 236
+  for (let k = 0; k < 3; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI * 2) / 3
+    ctx.beginPath()
+    ctx.arc(cx + Math.cos(a) * 16, cy + Math.sin(a) * 16, 18, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  ctx.beginPath()
+  ctx.arc(cx, cy, 8, 0, Math.PI * 2)
+  ctx.stroke()
+
+  // Jours comptés, griffés en bas du mur.
+  ctx.strokeStyle = 'rgba(30,22,14,0.6)'
+  ctx.lineWidth = 3
+  for (let group = 0; group < 4; group++) {
+    const gx = 40 + group * 52
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath()
+      ctx.moveTo(gx + i * 9, 420 + rand() * 4)
+      ctx.lineTo(gx + i * 9 + rand() * 3, 466)
+      ctx.stroke()
+    }
+    ctx.beginPath()
+    ctx.moveTo(gx - 6, 452)
+    ctx.lineTo(gx + 34, 430)
+    ctx.stroke()
+  }
 }
 
 /** Flaque de lumière sous un néon : dégradé radial, mélangé en additif. */

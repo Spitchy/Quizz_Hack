@@ -14,8 +14,9 @@ import { TILE_SIZE, ZONES, type Maze } from '../maze/generate'
 import { buildWallMeshes, type MeshData } from '../maze/mesh'
 import { neonIntensity } from './flicker'
 import { lampDeaths, scareLampLevel } from './scareMotion'
-import { CORRIDOR_HEIGHT, PALETTE } from './layout'
+import { CORRIDOR_HEIGHT } from './layout'
 import { carpetTexture, ceilingTexture, lightPoolTexture, wallpaperTexture } from './textures'
+import { emergencyPulse, THEME_LOOK, type SceneTheme } from './theme'
 
 // Le labyrinthe : murs par zone d'ambiance, plinthes, moquette, faux plafond,
 // néons (qui grésillent, certains défaillants) et flaques de lumière au sol.
@@ -31,8 +32,6 @@ function toGeometry(data: MeshData): BufferGeometry {
   return geometry
 }
 
-const PANEL_COLOR = new Color(PALETTE.halo).multiplyScalar(0.95)
-const POOL_COLOR = new Color(PALETTE.halo).multiplyScalar(0.16)
 const scratch = new Object3D()
 const color = new Color()
 /** Assez près pour entendre sauter le disjoncteur de la lampe (m). */
@@ -47,9 +46,16 @@ interface MazeWorldProps {
   surge?: number
   /** Dossier refermé : les lampes meurent l'une après l'autre jusqu'au joueur. */
   scare?: ScareStage | null
+  /** Défi du jour : quarantaine (néons rouges qui pulsent, murs balisés). */
+  theme?: SceneTheme
 }
 
-export function MazeWorld({ maze, danger, dark, surge = 0, scare = null }: MazeWorldProps) {
+export function MazeWorld({ maze, danger, dark, surge = 0, scare = null, theme = 'standard' }: MazeWorldProps) {
+  const look = THEME_LOOK[theme]
+  const colors = useMemo(
+    () => ({ panel: new Color(look.panel).multiplyScalar(0.95), pool: new Color(look.panel).multiplyScalar(0.16) }),
+    [look],
+  )
   const geometries = useMemo(() => {
     const { walls, baseboards } = buildWallMeshes(maze, CORRIDOR_HEIGHT)
     return { walls: walls.map(toGeometry), baseboards: toGeometry(baseboards) }
@@ -66,12 +72,12 @@ export function MazeWorld({ maze, danger, dark, surge = 0, scare = null }: MazeW
   const depth = maze.height * TILE_SIZE
   const textures = useMemo(
     () => ({
-      walls: ZONES.map((zone) => wallpaperTexture(zone)),
+      walls: ZONES.map((zone) => wallpaperTexture(theme === 'quarantine' ? 'quarantine' : zone)),
       floor: carpetTexture([width / 2.2, depth / 2.2]),
       ceiling: ceilingTexture([width / 1.3, depth / 1.3]),
       pool: lightPoolTexture(),
     }),
-    [width, depth],
+    [width, depth, theme],
   )
   useEffect(
     () => () => {
@@ -94,20 +100,20 @@ export function MazeWorld({ maze, danger, dark, surge = 0, scare = null }: MazeW
       scratch.rotation.set(Math.PI / 2, 0, (light.x + light.y) % 2 ? Math.PI / 2 : 0)
       scratch.updateMatrix()
       panels.current?.setMatrixAt(i, scratch.matrix)
-      panels.current?.setColorAt(i, PANEL_COLOR)
+      panels.current?.setColorAt(i, colors.panel)
 
       scratch.position.set(x, 0.015, z)
       scratch.rotation.set(-Math.PI / 2, 0, 0)
       scratch.updateMatrix()
       pools.current?.setMatrixAt(i, scratch.matrix)
-      pools.current?.setColorAt(i, POOL_COLOR)
+      pools.current?.setColorAt(i, colors.pool)
     })
     for (const mesh of [panels.current, pools.current]) {
       if (!mesh) continue
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
-  }, [maze])
+  }, [maze, colors])
 
   const blackout = useRef({ stage: null as ScareStage | null, at: 0, deaths: [] as number[], out: new Set<number>() })
 
@@ -129,6 +135,7 @@ export function MazeWorld({ maze, danger, dark, surge = 0, scare = null }: MazeW
     const since = t - b.at
     maze.lights.forEach((light, i) => {
       let k = neonIntensity(light, i, t, danger, dark, surge)
+      if (theme === 'quarantine' && !surge) k *= emergencyPulse(t, i)
       if (scare) {
         const distance = away(i)
         const death = b.deaths[i] ?? 0
@@ -139,8 +146,8 @@ export function MazeWorld({ maze, danger, dark, surge = 0, scare = null }: MazeW
           if (distance < BREAKER_RANGE) playAt('breaker', [lampX(i), CORRIDOR_HEIGHT, lampZ(i)], { gain: 0.9 })
         }
       }
-      panels.current?.setColorAt(i, color.copy(PANEL_COLOR).multiplyScalar(k))
-      pools.current?.setColorAt(i, color.copy(POOL_COLOR).multiplyScalar(k))
+      panels.current?.setColorAt(i, color.copy(colors.panel).multiplyScalar(k))
+      pools.current?.setColorAt(i, color.copy(colors.pool).multiplyScalar(k))
     })
     if (panels.current?.instanceColor) panels.current.instanceColor.needsUpdate = true
     if (pools.current?.instanceColor) pools.current.instanceColor.needsUpdate = true
@@ -163,7 +170,7 @@ export function MazeWorld({ maze, danger, dark, surge = 0, scare = null }: MazeW
         </mesh>
       ))}
       <mesh geometry={geometries.baseboards}>
-        <meshStandardMaterial color="#3a2f17" roughness={0.8} />
+        <meshStandardMaterial color={look.baseboard} roughness={0.8} />
       </mesh>
 
       <instancedMesh key={`panels-${maze.seed}`} ref={panels} args={[undefined, undefined, maze.lights.length]}>
