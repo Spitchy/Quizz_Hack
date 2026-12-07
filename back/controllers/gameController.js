@@ -77,6 +77,19 @@ class GameController {
       next(error);
     }
   }
+
+  /**
+   * GET /api/game/leaderboard/daily
+   * Retourne le classement du défi du jour
+   */
+  async getDailyLeaderboard(req, res, next) {
+    try {
+      const leaderboard = gameService.getDailyLeaderboard(req.leaderboardQuery);
+      return res.status(200).json(leaderboard);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 module.exports = new GameController();

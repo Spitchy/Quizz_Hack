@@ -6,6 +6,7 @@ const {
   validateQuestion,
   validateAnswer,
   validateSessionIdParam,
+  validateDailyLeaderboard,
 } = require('../middlewares/validator');
 
 /**
@@ -45,5 +46,13 @@ router.post('/answer', validateAnswer, (req, res, next) => gameController.answer
  * @access  Public
  */
 router.get('/status/:sessionId', validateSessionIdParam, (req, res, next) => gameController.getGameStatus(req, res, next));
+
+/**
+ * @route   GET /api/game/leaderboard/daily
+ * @desc    Récupère le classement du défi du jour
+ * @query   date (AAAA-MM-JJ), limit (1..50)
+ * @access  Public
+ */
+router.get('/leaderboard/daily', validateDailyLeaderboard, (req, res, next) => gameController.getDailyLeaderboard(req, res, next));
 
 module.exports = router;
