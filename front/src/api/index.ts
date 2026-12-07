@@ -1,11 +1,10 @@
 import { createHttpApi, type GameApi } from './client'
-import { createMockApi } from './mock'
 
 export * from './client'
-export { createMockApi, MOCK_QUESTIONS, type MockApiOptions, type MockQuestion } from './mock'
+export { createMockApi, MOCK_INVALID_TOKEN, MOCK_QUESTIONS, type MockApiOptions, type MockQuestion } from './mock'
 
 export interface ApiConfig {
-  /** `true` : faux serveur en mémoire, aucun appel réseau. */
+  /** `true` : MSW intercepte les requêtes et répond avec le faux serveur en mémoire. */
   mock: boolean
   baseUrl: string
 }
@@ -19,6 +18,14 @@ export function readApiConfig(env: Pick<ImportMetaEnv, 'VITE_API_MOCK' | 'VITE_A
   }
 }
 
+/** Toujours le client HTTP : en mode mock, c'est MSW qui répond (voir `startMockServer`). */
 export function createGameApi(config: ApiConfig = readApiConfig()): GameApi {
-  return config.mock ? createMockApi({ latencyMs: 200 }) : createHttpApi({ baseUrl: config.baseUrl })
+  return createHttpApi({ baseUrl: config.baseUrl })
+}
+
+/** Démarre MSW dans le navigateur si le mode mock est actif. À attendre avant le premier appel. */
+export async function startMockServer(config: ApiConfig = readApiConfig()): Promise<void> {
+  if (!config.mock) return
+  const [{ setupWorker }, { createMockHandlers }] = await Promise.all([import('msw/browser'), import('./msw')])
+  await setupWorker(...createMockHandlers(config.baseUrl)).start({ onUnhandledRequest: 'bypass', quiet: true })
 }

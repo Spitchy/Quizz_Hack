@@ -147,7 +147,10 @@ const POINTS_BY_LEVEL: Record<number, number> = { 1: 60, 2: 80, 3: 100, 4: 120, 
 const SCORE_MAX = 1000
 const MAX_ERRORS = 6
 
-const MOCK_PLAYER: Player = { playerId: 'player_mock_001', pseudo: 'ShadowRunner', level: 1 }
+/** Jeton que le mock refuse (401), pour tester l'écran d'erreur. */
+export const MOCK_INVALID_TOKEN = 'invalid'
+
+const MOCK_PLAYER: Player ={ playerId: 'p_1', pseudo: 'ShadowRunner', level: 1 }
 
 interface MockSession {
   sessionId: string
@@ -239,6 +242,10 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
       respond((): StartGameResponse => {
         if (typeof fsq_token !== 'string' || fsq_token.length === 0) {
           throw validationError("Le champ 'fsq_token' est requis.")
+        }
+        // Cas d'erreur de l'écran-titre : ?fsq_token=invalid imite un jeton refusé par le Hub.
+        if (fsq_token === MOCK_INVALID_TOKEN) {
+          throw new ApiError(401, 'INVALID_TOKEN', 'Le fsq_token fourni est invalide ou expiré.')
         }
         const session: MockSession = {
           sessionId: createId(),

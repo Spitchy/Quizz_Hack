@@ -18,11 +18,12 @@ describe('readApiConfig', () => {
 describe('createGameApi', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('mode mock : aucun appel réseau', async () => {
-    const fetch = vi.spyOn(globalThis, 'fetch')
-    const api = createGameApi({ mock: true, baseUrl: 'http://unused.test' })
-    await api.getHealth()
-    expect(fetch).not.toHaveBeenCalled()
+  it('mode mock : passe aussi par HTTP, MSW intercepte la requête', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('{"status":"OK"}', { status: 200 }))
+    await createGameApi({ mock: true, baseUrl: 'http://api.test' }).getHealth()
+    expect(String(fetch.mock.calls[0][0])).toBe('http://api.test/health')
   })
 
   it('mode HTTP : appelle baseUrl', async () => {
