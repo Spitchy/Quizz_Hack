@@ -28,6 +28,9 @@ export function TitleScreen({ onEnter, challenge = null, onDaily, onLeaderboard 
       {challenge && onDaily && (
         <div className="daily">
           <p className="terminal">{`DÉFI DU JOUR · ${frenchDate(challenge.date)}`}</p>
+          <p className="terminal daily__quarantine">
+            ZONE EN QUARANTAINE · LES CONFINÉS RÔDENT
+          </p>
           <p className="terminal dim">
             {`${challenge.totalIntersections} ENTITÉS · MÊME LABYRINTHE POUR TOUS · 1 TENTATIVE CLASSÉE`}
           </p>
@@ -44,6 +47,90 @@ export function TitleScreen({ onEnter, challenge = null, onDaily, onLeaderboard 
         </div>
       )}
       <p className="terminal dim">plein écran · [souris] viser · [1-4] répondre · [M] son · [M] son</p>
+    </div>
+  )
+}
+
+interface QuitConfirmProps {
+  /** Défi du jour classé en cours : la tentative est perdue si on quitte. */
+  losesRankedAttempt: boolean
+  onQuit: () => void
+  onResume: () => void
+}
+
+/** Menu pendant la partie : retour au menu principal, ou reprendre. */
+export function QuitConfirm({ losesRankedAttempt, onQuit, onResume }: QuitConfirmProps) {
+  const resume = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    resume.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      onResume()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onResume])
+
+  return (
+    <div className="screen fx quit cursor-on" role="dialog" aria-label="Quitter la partie">
+      <p className="terminal">&gt; QUITTER LA PARTIE ?</p>
+      {losesRankedAttempt && (
+        <p className="terminal terminal--danger">TA TENTATIVE CLASSÉE DU JOUR SERA PERDUE</p>
+      )}
+      <button ref={resume} type="button" className="prompt" onClick={onResume}>
+        [ CONTINUER ]
+      </button>
+      <button type="button" className="prompt prompt--small" onClick={onQuit}>
+        [ MENU PRINCIPAL ]
+      </button>
+    </div>
+  )
+}
+
+interface DailyBriefingProps {
+  challenge: DailyChallenge
+  /** Ce navigateur a déjà joué la tentative classée du jour. */
+  rankedUsed: boolean
+  onStart: () => void
+  onBack: () => void
+}
+
+/** Avant le défi : ce qui le rend différent d'une partie libre, et si la partie comptera. */
+export function DailyBriefing({ challenge, rankedUsed, onStart, onBack }: DailyBriefingProps) {
+  const start = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    start.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onBack()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onBack])
+
+  return (
+    <div className="screen fx briefing">
+      <p className="terminal briefing__alert">&gt; ACCÈS ZONE EN QUARANTAINE</p>
+      <div className="briefing__card">
+        <p className="terminal">{`DÉFI DU JOUR · ${frenchDate(challenge.date)} · JUSQU'À MINUIT`}</p>
+        <ul className="briefing__rules">
+          <li>MÊME LABYRINTHE ET MÊMES CONFINÉS POUR TOUS AUJOURD'HUI</li>
+          <li>{`${challenge.totalIntersections} ENTITÉS · SCORE MAX ${challenge.scoreMax}`}</li>
+          <li>1 SEULE TENTATIVE CLASSÉE PAR JOUR</li>
+          <li>UN CLASSEMENT DU JOUR, À PART DU HUB</li>
+        </ul>
+        <p className={rankedUsed ? 'terminal dim' : 'terminal briefing__ranked'}>
+          {rankedUsed
+            ? 'TENTATIVE CLASSÉE DÉJÀ UTILISÉE · CETTE PARTIE NE COMPTERA PAS'
+            : 'TENTATIVE CLASSÉE DISPONIBLE · ELLE COMPTE DÈS LE DÉPART'}
+        </p>
+      </div>
+      <button ref={start} type="button" className="prompt briefing__start" onClick={onStart}>
+        [ ENTRER EN QUARANTAINE ]
+      </button>
+      <button type="button" className="prompt prompt--small" onClick={onBack}>
+        [ RETOUR ]
+      </button>
     </div>
   )
 }

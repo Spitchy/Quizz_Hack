@@ -40,5 +40,13 @@ export function readShowAnswers(dev: boolean, mock: boolean, envValue: string | 
   return dev && mock && (envValue === 'true' || new URLSearchParams(search).has('answers'))
 }
 
+/**
+ * Mode test : plan du labyrinthe avec les monstres en points rouges. Seulement
+ * en dev, via `VITE_TEST_MAP=true` ou `?map`.
+ */
+export function readTestMap(dev: boolean, envValue: string | undefined, search: string): boolean {
+  return dev && (envValue === 'true' || new URLSearchParams(search).has('map'))
+}
+
 /** Jeton utilisé en mode mock quand le jeu n'est pas lancé depuis le Hub. */
 export const DEV_TOKEN = 'dev-mock-token'

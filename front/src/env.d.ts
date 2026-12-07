@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_MAZE_LAYOUT?: string
   /** `true` (dev + mock seulement) : la bonne réponse est cochée sur les panneaux. */
   readonly VITE_SHOW_ANSWERS?: string
+  /** `true` (dev seulement) : plan de test, monstres en points rouges. */
+  readonly VITE_TEST_MAP?: string
 }
 
 interface ImportMeta {

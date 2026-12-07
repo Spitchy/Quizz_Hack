@@ -23,6 +23,8 @@ interface EndingProps {
   onReplay: () => void
   /** Ouvre le classement du jour (parties `DAILY` seulement). */
   onLeaderboard?: () => void
+  /** Retour au menu principal. */
+  onMenu?: () => void
 }
 
 // --- Défaite ------------------------------------------------------------------
@@ -138,7 +140,7 @@ function VirusOverlay({ settled }: { settled: boolean }) {
   )
 }
 
-export function GameOverOverlay({ snapshot, onReplay, onLeaderboard }: EndingProps) {
+export function GameOverOverlay({ snapshot, onReplay, onLeaderboard, onMenu }: EndingProps) {
   const prompt = useRef<HTMLButtonElement>(null)
   useEffect(() => prompt.current?.focus(), [])
 
@@ -157,6 +159,11 @@ export function GameOverOverlay({ snapshot, onReplay, onLeaderboard }: EndingPro
       {onLeaderboard && (
         <button type="button" className="prompt prompt--small" onClick={onLeaderboard}>
           [ CLASSEMENT DU JOUR ]
+        </button>
+      )}
+      {onMenu && (
+        <button type="button" className="prompt prompt--small" onClick={onMenu}>
+          [ MENU PRINCIPAL ]
         </button>
       )}
     </div>
@@ -287,7 +294,7 @@ const POLLEN = Array.from({ length: 34 }, (_, i) => ({
   size: 2 + (i % 4),
 }))
 
-export function VictoryScreen({ snapshot, onReplay, onLeaderboard }: EndingProps) {
+export function VictoryScreen({ snapshot, onReplay, onLeaderboard, onMenu }: EndingProps) {
   const score = useCountUp(snapshot.score, 1800, 1400)
   const freed = snapshot.encounters.filter((e) => e.isCorrect).length + (snapshot.lastAnswer?.isCorrect ? 1 : 0)
   return (
@@ -329,6 +336,11 @@ export function VictoryScreen({ snapshot, onReplay, onLeaderboard }: EndingProps
         {onLeaderboard && (
           <button type="button" className="prompt prompt--small victory__replay" onClick={onLeaderboard}>
             [ CLASSEMENT DU JOUR ]
+          </button>
+        )}
+        {onMenu && (
+          <button type="button" className="prompt prompt--small victory__replay" onClick={onMenu}>
+            [ MENU PRINCIPAL ]
           </button>
         )}
       </div>

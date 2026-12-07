@@ -53,9 +53,11 @@ export interface HudProps {
   canRead: boolean
   /** La souris pilote le regard (pointer lock actif). */
   mouseLook: boolean
+  /** Ouvre le menu pour quitter la partie. */
+  onMenu: () => void
 }
 
-export function Hud({ hud, snapshot, danger, signal, canEngage, canRead, mouseLook }: HudProps) {
+export function Hud({ hud, snapshot, danger, signal, canEngage, canRead, mouseLook, onMenu }: HudProps) {
   const critical = hud.infectionPercent >= 50
   // Le bruit permanent n'apparaît qu'à partir de la moitié de l'infection.
   const noise = critical ? (danger - 0.4) * 0.12 : 0
@@ -69,7 +71,7 @@ export function Hud({ hud, snapshot, danger, signal, canEngage, canRead, mouseLo
   let hint: string | null = null
   if (exploring && canEngage) hint = '[E] LIRE LE PANNEAU'
   else if (exploring && canRead) hint = '[E] OUVRIR LE DOSSIER'
-  else if (exploring && !mouseLook) hint = '[ZQSD/FLÈCHES] AVANCER · [CLIC] REGARDER À LA SOURIS · [MAJ] COURIR'
+  else if (exploring && !mouseLook) hint = '[ZQSD/FLÈCHES] AVANCER · [CLIC] REGARDER À LA SOURIS · [MAJ] COURIR · [ÉCHAP] MENU'
   else if (exploring) hint = '[ZQSD] AVANCER · [MAJ] COURIR · [ÉCHAP] LIBÉRER LA SOURIS'
   else if (snapshot.phase === 'question' && !log) hint = '[1-4] RÉPONDRE · [↑↓] VISER · [ENTRÉE] VALIDER · [ÉCHAP] RECULER'
 
@@ -81,11 +83,20 @@ export function Hud({ hud, snapshot, danger, signal, canEngage, canRead, mouseLo
         <span className={critical ? 'hud__danger' : ''}>{errors}</span>
         {'\n'}
         <span className="dim">{`SIGNAL    ${signalBar(signal)}`}</span>
+        {'\n'}
+        {exploring && (
+          <button type="button" className="hud__menu cursor-on" onClick={onMenu}>
+            [ MENU ]
+          </button>
+        )}
       </div>
       <div className="hud__corner hud__tr">
         {`ENTITÉS ${pad(hud.found, 2)}/${pad(hud.totalIntersections, 2)}\n`}
         {`SCORE ${pad(hud.score, 4)}\n`}
         {`NIVEAU ${hud.level}`}
+        {snapshot.mode === 'DAILY' && (
+          <span className="hud__quarantine">{`\n● QUARANTAINE · ${snapshot.ranked ? 'CLASSÉ' : 'HORS CLASSEMENT'}`}</span>
+        )}
       </div>
       <div className="hud__corner hud__bl">
         {log ? <span className={log.danger ? 'hud__danger' : ''}>{log.text}</span> : hint && <span className={canEngage || canRead ? '' : 'dim'}>{hint}</span>}

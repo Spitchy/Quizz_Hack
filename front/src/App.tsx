@@ -7,7 +7,7 @@ import { DEV_TOKEN, TIMING } from './app/config'
 import { DefeatOverlay, GameOverOverlay, VictoryOverlay, VictoryScreen } from './app/endings'
 import { SoundControl } from './app/SoundControl'
 import { beatSchedule, DEFEAT_TIMELINE, DOOR_TIMELINE, INTRO_TIMELINE, useTimeline, VICTORY_TIMELINE, type DefeatStage, type IntroStage } from './app/sequence'
-import { ErrorScreen, LeaderboardScreen, LoadingScreen, TitleScreen } from './app/screens'
+import { DailyBriefing, ErrorScreen, LeaderboardScreen, LoadingScreen, QuitConfirm, TitleScreen } from './app/screens'
 import {
   browserStore,
   clearSessionId,
@@ -36,6 +36,24 @@ const launch = readLaunch(window.location.href, apiConfig.mock ? DEV_TOKEN : nul
 if (launch.cleanUrl) window.history.replaceState(window.history.state, '', launch.cleanUrl)
 const store = browserStore()
 const api = createGameApi(apiConfig)
+/** Jour (AAAA-MM-JJ) de la dernière tentative classée jouée dans ce navigateur. */
+const RANKED_DAY_KEY = 'qh-daily-ranked'
+
+function readRankedDay(): string | null {
+  try {
+    return store?.getItem(RANKED_DAY_KEY) ?? null
+  } catch {
+    return null
+  }
+}
+
+function saveRankedDay(day: string) {
+  try {
+    store?.setItem(RANKED_DAY_KEY, day)
+  } catch {
+    // Stockage refusé (navigation privée) : le briefing dira simplement « disponible ».
+  }
+}
 
 function requestFullscreen() {
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {
@@ -50,6 +68,11 @@ export default function App() {
   // Défi du jour : absent si le back ne le propose pas encore, l'écran-titre reste alors comme avant.
   const [challenge, setChallenge] = useState<DailyChallenge | null>(null)
   const [leaderboardOpen, setLeaderboardOpen] = useState(false)
+  const [briefing, setBriefing] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [storedRankedDay] = useState(readRankedDay)
+  // Tentative classée en cours ou déjà jouée dans ce navigateur.
+  const rankedDay = snapshot.mode === 'DAILY' && snapshot.ranked ? snapshot.challengeDate : storedRankedDay
   const [launchError, setLaunchError] = useState<GameError | null>(null)
   const screen = toScreen(snapshot)
 
@@ -126,6 +149,12 @@ export default function App() {
     }
   }, [])
 
+  // La tentative classée du jour est utilisée dès qu'elle commence.
+  useEffect(() => {
+    if (snapshot.mode !== 'DAILY' || !snapshot.ranked || !snapshot.challengeDate) return
+    saveRankedDay(snapshot.challengeDate)
+  }, [snapshot.mode, snapshot.ranked, snapshot.challengeDate])
+
   // Le classement du défi joué, ou celui du jour depuis l'écran-titre.
   const challengeDate = snapshot.challengeDate
   const loadLeaderboard = useCallback(() => api.getDailyLeaderboard({ date: challengeDate ?? undefined }), [challengeDate])
@@ -188,6 +217,7 @@ export default function App() {
   }, [game, snapshot.phase, snapshot.lastAnswer])
 
   const enter = async (mode: GameMode = 'FREE') => {
+    setBriefing(false)
     // Dans le clic : les navigateurs n'autorisent le son qu'après un geste du joueur.
     unlockAudio()
     requestFullscreen()
@@ -219,6 +249,24 @@ export default function App() {
     void game.start(launch.token, snapshot.mode)
   }
 
+  const openMenu = useCallback(() => {
+    document.exitPointerLock?.()
+    setMenuOpen(true)
+  }, [])
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+
+  // Retour au menu principal : la partie est abandonnée, rien n'est repris au prochain [ ENTRER ].
+  const quitToMenu = useCallback(() => {
+    stopSounds()
+    document.exitPointerLock?.()
+    clearSessionId(store)
+    game.quit()
+    setMenuOpen(false)
+    setLeaderboardOpen(false)
+    setIntroWanted(false)
+    setEntered(false)
+  }, [game])
+
   const retry = () => {
     const { sessionId, error } = snapshot
     if (sessionId && error?.code !== 'SESSION_NOT_FOUND') void game.resume(sessionId)
@@ -232,12 +280,21 @@ export default function App() {
   const cursorHidden = entered && !launchError && (introPlaying || (inGame && snapshot.phase !== 'question'))
 
   let content
-  if (!entered) {
+  if (!entered && briefing && challenge) {
+    content = (
+      <DailyBriefing
+        challenge={challenge}
+        rankedUsed={rankedDay === challenge.date}
+        onStart={() => void enter('DAILY')}
+        onBack={() => setBriefing(false)}
+      />
+    )
+  } else if (!entered) {
     content = (
       <TitleScreen
         onEnter={() => void enter()}
         challenge={challenge}
-        onDaily={() => void enter('DAILY')}
+        onDaily={() => setBriefing(true)}
         onLeaderboard={openLeaderboard}
       />
     )
@@ -263,6 +320,8 @@ export default function App() {
           defeatStage={defeatStage}
           victoryStage={victoryStage}
           onReachDoor={reachDoor}
+          onMenu={openMenu}
+          paused={menuOpen}
         />
         {defeatStage && <DefeatOverlay stage={defeatStage} hits={hits} />}
         {defeatStage === 'over' && (
@@ -271,6 +330,7 @@ export default function App() {
             snapshot={snapshot}
             onReplay={replay}
             onLeaderboard={snapshot.mode === 'DAILY' ? openLeaderboard : undefined}
+            onMenu={quitToMenu}
           />
         )}
         {victoryStage && <VictoryOverlay stage={victoryStage} />}
@@ -280,6 +340,14 @@ export default function App() {
             snapshot={snapshot}
             onReplay={replay}
             onLeaderboard={snapshot.mode === 'DAILY' ? openLeaderboard : undefined}
+            onMenu={quitToMenu}
+          />
+        )}
+        {menuOpen && (
+          <QuitConfirm
+            losesRankedAttempt={snapshot.mode === 'DAILY' && snapshot.ranked && snapshot.gameStatus === 'IN_PROGRESS'}
+            onQuit={quitToMenu}
+            onResume={closeMenu}
           />
         )}
         {skippable && <div className="skip-hint">[ESPACE] PASSER</div>}
