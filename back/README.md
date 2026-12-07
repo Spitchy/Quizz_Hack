@@ -66,15 +66,17 @@ Copiez `.env.example` vers `.env` :
 
 ```bash
 PORT=3000
-HUB_API_URL=https://hub.fsq-games.internal
-X_GAME_KEY=game_secret_key_horror_maze_2026_xyz
+HUB_API_URL=http://localhost:4010
+X_GAME_KEY=
 MOCK_HUB=true
 ```
 
 - **`PORT`** : Port d'écoute du serveur Node.js (défaut : `3000`).
-- **`HUB_API_URL`** : URL racine de l'API externe du Hub.
-- **`X_GAME_KEY`** : Clé secrète d'authentification serveur-à-serveur transmise dans l'en-tête `X-Game-Key` pour soumettre les scores.
-- **`MOCK_HUB`** : Si mis à `true`, simule les réponses du Hub localement pour développer sans dépendance externe.
+- **`HUB_API_URL`** : URL racine de l'API du Hub. `http://localhost:4010` = Hub simulé par Prism (`npm run hub:mock`).
+- **`X_GAME_KEY`** : gameKey du jeu, affichée une seule fois par le Hub. Transmise dans l'en-tête `X-Game-Key` de `POST /api/v1/scores`. Ne jamais la committer.
+- **`MOCK_HUB`** : `true` simule le Hub dans le back, sans aucun appel réseau. `false` appelle `HUB_API_URL` (Prism ou vrai Hub) selon [`contracts/integration-v1.yaml`](../contracts/integration-v1.yaml).
+
+Le `fsq_token` reçu au démarrage est gardé dans la session : le back le renvoie au Hub avec le score (`Authorization: Bearer`), jamais au front.
 
 ---
 
@@ -134,7 +136,7 @@ Démarre une nouvelle session après identification du joueur auprès du Hub.
   {
     "sessionId": "a81bc81b-dead-beef-4242-abcdef123456",
     "player": {
-      "playerId": "player_mock_001",
+      "playerId": "p_1",
       "pseudo": "ShadowRunner",
       "level": 1
     },
@@ -263,7 +265,7 @@ Retourne le statut complet, le score, les erreurs et le parcours (`pathHistory`)
   ```json
   {
     "sessionId": "a81bc81b-dead-beef-4242-abcdef123456",
-    "playerId": "player_mock_001",
+    "playerId": "p_1",
     "pseudo": "ShadowRunner",
     "gameStatus": "IN_PROGRESS",
     "currentLevel": 2,
@@ -293,6 +295,9 @@ Retourne le statut complet, le score, les erreurs et le parcours (`pathHistory`)
   }
   ```
 
+### 5. `GET /fsq-manifest.json`
+Manifeste lu par le Hub, conforme au schéma `Manifest` de [`contracts/integration-v1.yaml`](../contracts/integration-v1.yaml). Son contenu est [`manifest.json`](../manifest.json) à la racine du dépôt.
+
 ---
 
 ## 🧪 Lancer les Tests et le Serveur
@@ -309,4 +314,7 @@ npm run dev
 
 # Démarrer en production
 npm start
+
+# Hub simulé par Prism sur le port 4010 (avec MOCK_HUB=false)
+npm run hub:mock
 ```

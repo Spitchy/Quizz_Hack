@@ -1,0 +1,235 @@
+openapi: 3.0.3
+info:
+  title: FSQ Hub · contrat d'intégration v1
+  version: 1.0.0
+  description: >
+    Contrat entre un jeu et la plateforme FSQ Hub : deux appels, rien
+    d'autre (`GET /api/v1/me` et `POST /api/v1/scores`), plus le schéma
+    `Manifest` du fichier `/fsq-manifest.json` que chaque jeu publie.
+
+
+    **Reconstitué à partir des supports de cours** (séance 1, diapositives 21
+    et 40 ; séance 5, diapositive 22). Le corps de `POST /api/v1/scores` et le
+    format des erreurs n'y figurent pas en entier : à remplacer par le fichier
+    officiel `contracts/integration-v1.yaml` fourni par l'intervenant dès
+    qu'il est disponible.
+servers:
+  - url: http://localhost:4010
+    description: Hub simulé par Prism (`npm --prefix back run hub:mock`)
+
+paths:
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: Identifier le joueur porteur du jeton
+      description: >
+        Appelé par le back du jeu au démarrage d'une partie, avec le jeton du
+        joueur dans l'en-tête `Authorization: Bearer`.
+      tags:
+        - Hub
+      security:
+        - playerToken: []
+      responses:
+        '200':
+          description: Profil du joueur.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Player'
+              example:
+                playerId: p_1
+                pseudo: sandbox
+                level: 1
+        '401':
+          $ref: '#/components/responses/InvalidToken'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/scores:
+    post:
+      operationId: submitScore
+      summary: Enregistrer le score d'une partie
+      description: >
+        Appelé par le back du jeu, jamais par le front : il porte le jeton du
+        joueur et la clé secrète du jeu. Avec un jeton de bac à sable, le score
+        est accepté mais ne rapporte pas d'XP (`xpGained: 0`).
+      tags:
+        - Hub
+      security:
+        - playerToken: []
+          gameKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoreSubmission'
+            example:
+              level: 1
+              score: 120
+      responses:
+        '201':
+          description: Score enregistré.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreResult'
+              example:
+                accepted: true
+                xpGained: 0
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidToken'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+components:
+  securitySchemes:
+    playerToken:
+      type: http
+      scheme: bearer
+      description: Le `fsq_token` reçu par le front dans l'URL et transmis au back.
+    gameKey:
+      type: apiKey
+      in: header
+      name: X-Game-Key
+      description: Clé secrète du jeu, affichée une seule fois à l'enregistrement.
+
+  schemas:
+    Player:
+      type: object
+      required:
+        - playerId
+        - pseudo
+        - level
+      properties:
+        playerId:
+          type: string
+          pattern: '^p_[0-9]+$'
+        pseudo:
+          type: string
+        level:
+          type: integer
+          minimum: 1
+
+    ScoreSubmission:
+      type: object
+      description: À vérifier avec le contrat officiel.
+      additionalProperties: false
+      required:
+        - level
+        - score
+      properties:
+        level:
+          type: integer
+          minimum: 1
+          description: Niveau atteint dans le jeu.
+        score:
+          type: integer
+          minimum: 0
+          description: Score de la partie, entre 0 et le `maxScore` déclaré à l'enregistrement.
+
+    ScoreResult:
+      type: object
+      required:
+        - accepted
+        - xpGained
+      properties:
+        accepted:
+          type: boolean
+        xpGained:
+          type: integer
+          minimum: 0
+
+    Manifest:
+      type: object
+      description: Contenu de `GET /fsq-manifest.json`, servi par chaque jeu.
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - team
+        - theme
+        - url
+        - levels
+        - contractVersion
+      properties:
+        id:
+          type: string
+          description: Identifiant (slug) déclaré à l'enregistrement du jeu.
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        name:
+          type: string
+          minLength: 1
+        team:
+          type: string
+          description: Prénoms des membres, en minuscules, séparés par des tirets.
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+        theme:
+          type: string
+          minLength: 1
+        url:
+          type: string
+          format: uri
+          description: Adresse où le Hub ouvre le jeu (avec `?fsq_token=`).
+        levels:
+          type: integer
+          minimum: 1
+        contractVersion:
+          type: string
+          enum:
+            - '1.0'
+      example:
+        id: guess-or-die
+        name: Guess or Die
+        team: ishak-mathias-remi
+        theme: cybersecurite
+        url: http://localhost:5173/
+        levels: 5
+        contractVersion: '1.0'
+
+    Error:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Corps de requête invalide.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: VALIDATION_ERROR
+            message: Le score doit être un entier positif.
+    InvalidToken:
+      description: Jeton du joueur ou clé du jeu absent, invalide ou expiré.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: INVALID_TOKEN
+            message: Jeton invalide ou expiré.
+    RateLimited:
+      description: Trop d'appels, réessayer plus tard.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Secondes à attendre avant de réessayer.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: RATE_LIMITED
+            message: Trop de requêtes, réessayez dans quelques secondes.
