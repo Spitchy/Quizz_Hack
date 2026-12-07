@@ -277,6 +277,7 @@ class GameService {
         fsqToken: session.fsqToken,
         score: newScore,
         level: currentQuestion.level,
+        durationMs: Date.now() - Date.parse(session.createdAt),
         gameStatus: nextGameStatus,
       });
     }
@@ -294,6 +295,7 @@ class GameService {
         fsqToken: session.fsqToken,
         score: newScore,
         level: currentQuestion.level,
+        durationMs: Date.now() - Date.parse(session.createdAt),
         gameStatus: nextGameStatus,
       });
     }

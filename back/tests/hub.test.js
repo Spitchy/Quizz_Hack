@@ -52,13 +52,13 @@ describe('HubService face à un vrai Hub (MOCK_HUB=false)', () => {
   });
 
   test('GET /api/v1/me : 401 du Hub devient INVALID_TOKEN', async () => {
-    reply('/api/v1/me', 401, { error: 'INVALID_TOKEN', message: 'Jeton invalide.' });
+    reply('/api/v1/me', 401, { error: { code: 'INVALID_TOKEN', message: 'Le jeton est invalide ou a expiré' } });
 
     await assert.rejects(hubService.getPlayerInfo('jeton_expire'), { statusCode: 401, code: 'INVALID_TOKEN' });
   });
 
   test('GET /api/v1/me : 429 du Hub devient HUB_RATE_LIMITED', async () => {
-    reply('/api/v1/me', 429, { error: 'RATE_LIMITED', message: 'Trop de requêtes.' });
+    reply('/api/v1/me', 429, { error: { code: 'RATE_LIMITED', message: 'Plus de 60 requêtes par minute' } });
 
     await assert.rejects(hubService.getPlayerInfo('jeton_joueur'), { statusCode: 429, code: 'HUB_RATE_LIMITED' });
   });
@@ -72,19 +72,20 @@ describe('HubService face à un vrai Hub (MOCK_HUB=false)', () => {
   test('POST /api/v1/scores envoie le jeton, la clé et le score', async () => {
     reply('/api/v1/scores', 201, { accepted: true, xpGained: 0 });
 
-    const result = await hubService.sendScore({ fsqToken: 'jeton_joueur', score: 320, level: 3, gameStatus: 'VICTORY' });
+    const result = await hubService.sendScore({ fsqToken: 'jeton_joueur', score: 320, level: 3, durationMs: 94000, gameStatus: 'VICTORY' });
 
     assert.deepEqual(result, { accepted: true, xpGained: 0 });
     assert.equal(requests[0].method, 'POST');
     assert.equal(requests[0].headers.authorization, 'Bearer jeton_joueur');
     assert.equal(requests[0].headers['x-game-key'], 'cle_de_test');
-    assert.deepEqual(requests[0].body, { level: 3, score: 320 });
+    // gameId doit correspondre au jeu pour lequel le jeton a été émis (id du manifeste)
+    assert.deepEqual(requests[0].body, { gameId: 'guess-or-die', level: 3, score: 320, durationMs: 94000 });
   });
 
   test('POST /api/v1/scores : refus du Hub, la partie se termine quand même', async () => {
-    reply('/api/v1/scores', 401, { error: 'INVALID_TOKEN', message: 'Clé invalide.' });
+    reply('/api/v1/scores', 403, { error: { code: 'INVALID_GAME_KEY', message: 'Clé de jeu absente ou invalide pour ce jeu' } });
 
-    const result = await hubService.sendScore({ fsqToken: 'jeton_joueur', score: 100, level: 1, gameStatus: 'GAME_OVER_HACK' });
+    const result = await hubService.sendScore({ fsqToken: 'jeton_joueur', score: 100, level: 1, durationMs: 1000, gameStatus: 'GAME_OVER_HACK' });
 
     assert.deepEqual(result, { accepted: false, xpGained: 0 });
   });

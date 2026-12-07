@@ -70,7 +70,7 @@ npm --prefix back run hub:mock
 
 Puis dans `back/.env` : `MOCK_HUB=false` et `HUB_API_URL=http://localhost:4010`, et relancez le back.
 
-**Vrai Hub** : dans `back/.env`, `MOCK_HUB=false`, `HUB_API_URL=<adresse du Hub>` et `X_GAME_KEY=<gameKey>`. Ouvrez ensuite le jeu avec le jeton de bac à sable : `http://localhost:5173/?fsq_token=<jeton>`. En fin de partie, le Hub doit répondre `201` avec `xpGained: 0`.
+**Vrai Hub** (Full-Stack Quest) : dans `back/.env`, `MOCK_HUB=false`, `HUB_API_URL=https://quest.178.104.172.67.sslip.io` et `X_GAME_KEY=<gameKey>`. Le contrat officiel est publié par le Hub : https://quest.178.104.172.67.sslip.io/contracts/integration-v1.yaml Ouvrez ensuite le jeu avec le jeton de bac à sable : `http://localhost:5173/?fsq_token=<jeton>`. En fin de partie, le Hub doit répondre `201` avec `xpGained: 0`.
 
 Vérifications :
 
