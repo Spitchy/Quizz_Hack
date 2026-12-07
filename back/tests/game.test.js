@@ -1,9 +1,30 @@
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const Ajv = require('ajv');
+const addFormats = require('ajv-formats');
+const YAML = require('yaml');
 
 // Hub simulé pour les tests, avec ou sans fichier .env (comme en CI)
 process.env.MOCK_HUB = 'true';
 const app = require('../app');
+const gameService = require('../services/gameService');
+const sessionStore = require('../models/sessionStore');
+
+const openapiContract = YAML.parse(
+  fs.readFileSync(path.resolve(__dirname, '../../contracts/openapi.yaml'), 'utf8'),
+);
+const ajv = new Ajv({ strict: false, allErrors: true });
+addFormats(ajv);
+ajv.addSchema(openapiContract, 'openapi');
+
+function assertMatchesContract(schemaName, payload) {
+  const validate = ajv.getSchema(`openapi#/components/schemas/${schemaName}`);
+  assert.ok(validate, `Schéma introuvable dans contracts/openapi.yaml: ${schemaName}`);
+  const valid = validate(payload);
+  assert.ok(valid, `${schemaName} invalide: ${JSON.stringify(validate.errors)}`);
+}
 
 let server;
 let baseUrl;
@@ -361,5 +382,183 @@ describe('Quizz_Hack API Back-end Tests', () => {
     const body = await res.json();
     assert.equal(body.error, 'SESSION_NOT_FOUND');
     assert.equal(typeof body.message, 'string');
+  });
+
+  test('GET /api/game/daily-challenge retourne le défi du jour en heure de Paris', async () => {
+    const res = await fetch(`${baseUrl}/api/game/daily-challenge`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+
+    assert.deepEqual(
+      Object.keys(body).sort(),
+      ['challengeId', 'date', 'endsAt', 'mazeSeed', 'scoreMax', 'totalIntersections'],
+    );
+    assert.match(body.date, /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
+    assert.equal(body.challengeId, `daily-${body.date}`);
+    assert.equal(body.mazeSeed, `guess-or-die-${body.date}`);
+    assert.equal(body.totalIntersections, 10);
+    assert.equal(body.scoreMax, 1000);
+    assert.ok(!Number.isNaN(Date.parse(body.endsAt)));
+    assertMatchesContract('DailyChallenge', body);
+
+    // Vérification du calcul exact heure d'hiver / heure d'été / bascule à minuit Paris
+    const winter = gameService.getDailyChallenge(new Date('2026-12-07T14:00:00.000Z'));
+    assert.equal(winter.date, '2026-12-07');
+    assert.equal(winter.challengeId, 'daily-2026-12-07');
+    assert.equal(winter.mazeSeed, 'guess-or-die-2026-12-07');
+    assert.equal(winter.endsAt, '2026-12-07T23:00:00.000Z');
+
+    const summer = gameService.getDailyChallenge(new Date('2026-07-15T12:00:00.000Z'));
+    assert.equal(summer.date, '2026-07-15');
+    assert.equal(summer.endsAt, '2026-07-15T22:00:00.000Z');
+
+    const afterParisMidnight = gameService.getDailyChallenge(new Date('2026-12-07T23:30:00.000Z'));
+    assert.equal(afterParisMidnight.date, '2026-12-08');
+    assert.equal(afterParisMidnight.endsAt, '2026-12-08T23:00:00.000Z');
+  });
+
+  test('POST /api/game/start refuse un mode invalide (400 VALIDATION_ERROR)', async () => {
+    for (const invalidMode of ['WEEKLY', '', null, 123]) {
+      const res = await fetch(`${baseUrl}/api/game/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fsq_token: 'tok_invalid_mode', mode: invalidMode }),
+      });
+      assert.equal(res.status, 400);
+      const body = await res.json();
+      assert.equal(body.error, 'VALIDATION_ERROR');
+      assert.deepEqual(Object.keys(body).sort(), ['error', 'message']);
+    }
+  });
+
+  test('POST /api/game/start en mode FREE (par défaut et explicite) et statut associé', async () => {
+    const resDefault = await fetch(`${baseUrl}/api/game/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fsq_token: 'tok_free_default' }),
+    });
+    assert.equal(resDefault.status, 201);
+    const defaultBody = await resDefault.json();
+
+    assert.equal(defaultBody.mode, 'FREE');
+    assert.equal(defaultBody.ranked, false);
+    assert.equal(defaultBody.challengeDate, null);
+    assert.equal(typeof defaultBody.mazeSeed, 'string');
+    assert.ok(defaultBody.mazeSeed.length > 0);
+    assertMatchesContract('StartGameResponse', defaultBody);
+
+    const resExplicit = await fetch(`${baseUrl}/api/game/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fsq_token: 'tok_free_explicit', mode: 'FREE' }),
+    });
+    assert.equal(resExplicit.status, 201);
+    const explicitBody = await resExplicit.json();
+
+    assert.equal(explicitBody.mode, 'FREE');
+    assert.equal(explicitBody.ranked, false);
+    assert.equal(explicitBody.challengeDate, null);
+    assert.notEqual(explicitBody.mazeSeed, defaultBody.mazeSeed);
+
+    const statusRes = await fetch(`${baseUrl}/api/game/status/${defaultBody.sessionId}`);
+    assert.equal(statusRes.status, 200);
+    const statusBody = await statusRes.json();
+    assert.equal(statusBody.mode, 'FREE');
+    assert.equal(statusBody.ranked, false);
+    assert.equal(statusBody.challengeDate, null);
+    assert.equal(statusBody.mazeSeed, defaultBody.mazeSeed);
+    assertMatchesContract('GameStatusResponse', statusBody);
+  });
+
+  test('POST /api/game/start en mode DAILY : graine du jour, ranked sur la 1re partie puis false, reflété dans status', async () => {
+    sessionStore.sessions.clear();
+
+    const dailyRes = await fetch(`${baseUrl}/api/game/daily-challenge`);
+    const daily = await dailyRes.json();
+
+    // Une partie FREE préalable ne doit pas consommer la tentative classée du jour
+    await fetch(`${baseUrl}/api/game/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fsq_token: 'tok_free_before_daily', mode: 'FREE' }),
+    });
+
+    // 1re partie DAILY du joueur aujourd'hui -> ranked: true
+    const firstDailyRes = await fetch(`${baseUrl}/api/game/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fsq_token: 'tok_daily_1', mode: 'DAILY' }),
+    });
+    assert.equal(firstDailyRes.status, 201);
+    const firstDaily = await firstDailyRes.json();
+
+    assert.equal(firstDaily.mode, 'DAILY');
+    assert.equal(firstDaily.ranked, true);
+    assert.equal(firstDaily.challengeDate, daily.date);
+    assert.equal(firstDaily.mazeSeed, daily.mazeSeed);
+    assertMatchesContract('StartGameResponse', firstDaily);
+
+    // 2e partie DAILY du même joueur le même jour -> ranked: false
+    const secondDailyRes = await fetch(`${baseUrl}/api/game/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fsq_token: 'tok_daily_2', mode: 'DAILY' }),
+    });
+    assert.equal(secondDailyRes.status, 201);
+    const secondDaily = await secondDailyRes.json();
+
+    assert.equal(secondDaily.mode, 'DAILY');
+    assert.equal(secondDaily.ranked, false);
+    assert.equal(secondDaily.challengeDate, daily.date);
+    assert.equal(secondDaily.mazeSeed, daily.mazeSeed);
+
+    // Vérification dans GET /api/game/status/:sessionId pour les deux sessions
+    const status1 = await (await fetch(`${baseUrl}/api/game/status/${firstDaily.sessionId}`)).json();
+    assert.equal(status1.mode, 'DAILY');
+    assert.equal(status1.ranked, true);
+    assert.equal(status1.challengeDate, daily.date);
+    assert.equal(status1.mazeSeed, daily.mazeSeed);
+    assertMatchesContract('GameStatusResponse', status1);
+
+    const status2 = await (await fetch(`${baseUrl}/api/game/status/${secondDaily.sessionId}`)).json();
+    assert.equal(status2.mode, 'DAILY');
+    assert.equal(status2.ranked, false);
+    assert.equal(status2.challengeDate, daily.date);
+    assert.equal(status2.mazeSeed, daily.mazeSeed);
+  });
+
+  test('Mode DAILY : ranked est isolé par joueur et par journée (heure de Paris)', async () => {
+    sessionStore.sessions.clear();
+
+    const day1 = new Date('2026-12-07T14:00:00.000Z');
+    const day2 = new Date('2026-12-08T14:00:00.000Z');
+
+    // Un autre joueur a déjà fait sa partie classée le 2026-12-07
+    sessionStore.createSession({
+      fsqToken: 'tok_other',
+      playerId: 'p_other',
+      pseudo: 'OtherRunner',
+      level: 1,
+      mode: 'DAILY',
+      ranked: true,
+      challengeDate: '2026-12-07',
+      mazeSeed: 'guess-or-die-2026-12-07',
+    });
+
+    // p_1 joue le 2026-12-07 -> ranked: true
+    const p1Day1 = await gameService.startGame('tok_p1', 'DAILY', day1);
+    assert.equal(p1Day1.ranked, true);
+    assert.equal(p1Day1.challengeDate, '2026-12-07');
+    assert.equal(p1Day1.mazeSeed, 'guess-or-die-2026-12-07');
+
+    // p_1 rejoue le 2026-12-07 -> ranked: false
+    const p1Day1Retry = await gameService.startGame('tok_p1', 'DAILY', day1);
+    assert.equal(p1Day1Retry.ranked, false);
+
+    // p_1 joue le lendemain 2026-12-08 -> ranked: true à nouveau
+    const p1Day2 = await gameService.startGame('tok_p1', 'DAILY', day2);
+    assert.equal(p1Day2.ranked, true);
+    assert.equal(p1Day2.challengeDate, '2026-12-08');
+    assert.equal(p1Day2.mazeSeed, 'guess-or-die-2026-12-08');
   });
 });

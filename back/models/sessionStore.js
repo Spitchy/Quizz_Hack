@@ -34,6 +34,10 @@ class SessionStore {
       pathHistory: [],
       questions: initialData.questions || [],
       gameStatus: 'IN_PROGRESS',
+      mode: initialData.mode || 'FREE',
+      ranked: Boolean(initialData.ranked),
+      challengeDate: initialData.challengeDate ?? null,
+      mazeSeed: initialData.mazeSeed || sessionId,
       visualFeedback: {
         signBroken: false,
         entityState: 'CALM',
@@ -46,6 +50,25 @@ class SessionStore {
 
     this.sessions.set(sessionId, session);
     return session;
+  }
+
+  /**
+   * Vérifie si un joueur possède déjà une partie classée pour une date donnée
+   * @param {string} playerId
+   * @param {string} challengeDate - Date au format YYYY-MM-DD (heure de Paris)
+   * @returns {boolean}
+   */
+  hasRankedSessionForDate(playerId, challengeDate) {
+    for (const session of this.sessions.values()) {
+      if (
+        session.playerId === playerId &&
+        session.ranked === true &&
+        session.challengeDate === challengeDate
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
