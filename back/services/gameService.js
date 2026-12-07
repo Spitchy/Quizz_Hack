@@ -16,12 +16,81 @@ try {
   rawQuestions = [];
 }
 
+const PARIS_TIMEZONE = 'Europe/Paris';
+
+const parisDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: PARIS_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const parisDateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: PARIS_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+function getPartsMap(formatter, date) {
+  const parts = {};
+  for (const part of formatter.formatToParts(date)) {
+    if (part.type !== 'literal') {
+      parts[part.type] = Number(part.value);
+    }
+  }
+  return parts;
+}
+
+function getParisDateString(now = new Date()) {
+  const { year, month, day } = getPartsMap(parisDateFormatter, now);
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function getNextParisMidnightIso(parisDateStr) {
+  const [year, month, day] = parisDateStr.split('-').map(Number);
+  const targetAsUtcMs = Date.UTC(year, month - 1, day + 1, 0, 0, 0);
+
+  let candidateMs = targetAsUtcMs;
+  for (let i = 0; i < 2; i++) {
+    const p = getPartsMap(parisDateTimeFormatter, new Date(candidateMs));
+    const parisWallAsUtcMs = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    const offsetMs = parisWallAsUtcMs - candidateMs;
+    candidateMs = targetAsUtcMs - offsetMs;
+  }
+
+  return new Date(candidateMs).toISOString();
+}
+
 /**
  * Service gérant la logique métier du jeu, du labyrinthe, des scores et des erreurs
  */
 class GameService {
   constructor() {
     this.questionsPool = rawQuestions;
+  }
+
+  /**
+   * Retourne les informations du défi du jour (fuseau Europe/Paris)
+   * @param {Date} [now]
+   * @returns {Object}
+   */
+  getDailyChallenge(now = new Date()) {
+    const date = getParisDateString(now);
+    const mazeQuestions = this.buildMazeQuestions();
+
+    return {
+      challengeId: `daily-${date}`,
+      date,
+      mazeSeed: `guess-or-die-${date}`,
+      totalIntersections: mazeQuestions.length,
+      scoreMax: config.scoreMax,
+      endsAt: getNextParisMidnightIso(date),
+    };
   }
 
   /**
@@ -78,16 +147,38 @@ class GameService {
   /**
    * Initialise une nouvelle partie pour un joueur authentifié via le Hub
    * @param {string} fsqToken
+   * @param {'FREE'|'DAILY'} [mode='FREE']
+   * @param {Date} [now]
    * @returns {Promise<Object>}
    */
-  async startGame(fsqToken) {
+  async startGame(fsqToken, mode = 'FREE', now = new Date()) {
+    const normalizedMode = mode || 'FREE';
+    if (normalizedMode !== 'FREE' && normalizedMode !== 'DAILY') {
+      const err = new Error("Le champ 'mode' doit valoir 'FREE' ou 'DAILY'.");
+      err.statusCode = 400;
+      err.code = 'VALIDATION_ERROR';
+      throw err;
+    }
+
     // 1. Appel du Hub pour identifier le joueur
     const playerInfo = await hubService.getPlayerInfo(fsqToken);
 
     // 2. Génération de la séquence de questions du labyrinthe
     const mazeQuestions = this.buildMazeQuestions();
 
-    // 3. Création de la session en mémoire
+    // 3. Détermination des paramètres de mode (FREE ou DAILY) juste avant l'insertion
+    let ranked = false;
+    let challengeDate = null;
+    let mazeSeed;
+
+    if (normalizedMode === 'DAILY') {
+      const daily = this.getDailyChallenge(now);
+      challengeDate = daily.date;
+      mazeSeed = daily.mazeSeed;
+      ranked = !sessionStore.hasRankedSessionForDate(playerInfo.playerId, challengeDate);
+    }
+
+    // 4. Création de la session en mémoire
     const session = sessionStore.createSession({
       fsqToken,
       playerId: playerInfo.playerId,
@@ -96,9 +187,13 @@ class GameService {
       scoreMax: config.scoreMax,
       maxErrors: config.maxErrors,
       questions: mazeQuestions,
+      mode: normalizedMode,
+      ranked,
+      challengeDate,
+      mazeSeed,
     });
 
-    // 4. Première question sans la réponse secrète
+    // 5. Première question sans la réponse secrète
     const firstQuestion = this.sanitizeQuestion(mazeQuestions[0]);
 
     return {
@@ -120,6 +215,10 @@ class GameService {
         visualFeedback: session.visualFeedback,
       },
       currentQuestion: firstQuestion,
+      mode: session.mode,
+      ranked: session.ranked,
+      challengeDate: session.challengeDate,
+      mazeSeed: session.mazeSeed,
     };
   }
 
@@ -364,6 +463,10 @@ class GameService {
       pathHistory: session.pathHistory,
       visualFeedback: session.visualFeedback,
       hubSyncResult: session.hubSyncResult,
+      mode: session.mode,
+      ranked: session.ranked,
+      challengeDate: session.challengeDate,
+      mazeSeed: session.mazeSeed,
     };
   }
 }

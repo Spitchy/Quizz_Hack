@@ -9,6 +9,13 @@ const {
 } = require('../middlewares/validator');
 
 /**
+ * @route   GET /api/game/daily-challenge
+ * @desc    Retourne le défi du jour (identique pour tous les joueurs)
+ * @access  Public
+ */
+router.get('/daily-challenge', (req, res, next) => gameController.getDailyChallenge(req, res, next));
+
+/**
  * @route   POST /api/game/start
  * @desc    Initialise une partie pour un joueur à partir du fsq_token
  * @access  Public (depuis le front avec jeton)

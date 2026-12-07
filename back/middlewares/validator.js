@@ -3,7 +3,8 @@
  * Conformes aux schémas de contracts/openapi.yaml (additionalProperties: false, bornes, types)
  */
 
-const ALLOWED_START_KEYS = new Set(['fsq_token']);
+const ALLOWED_START_KEYS = new Set(['fsq_token', 'mode']);
+const VALID_GAME_MODES = new Set(['FREE', 'DAILY']);
 const ALLOWED_ANSWER_KEYS = new Set(['sessionId', 'questionId', 'answer', 'chosenDirection']);
 const VALID_DIRECTIONS = new Set(['LEFT', 'RIGHT']);
 
@@ -28,9 +29,13 @@ function validateStart(req, res, next) {
     return sendValidationError(res, `Propriété(s) non autorisée(s) : ${unknownKeys.join(', ')}.`);
   }
 
-  const { fsq_token } = req.body;
+  const { fsq_token, mode } = req.body;
   if (typeof fsq_token !== 'string' || fsq_token.trim() === '') {
     return sendValidationError(res, "Le champ 'fsq_token' est requis sous forme de chaîne non vide.");
+  }
+
+  if (mode !== undefined && (typeof mode !== 'string' || !VALID_GAME_MODES.has(mode))) {
+    return sendValidationError(res, "Le champ 'mode' doit valoir 'FREE' ou 'DAILY'.");
   }
 
   next();

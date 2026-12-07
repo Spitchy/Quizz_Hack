@@ -5,13 +5,26 @@ const gameService = require('../services/gameService');
  */
 class GameController {
   /**
+   * GET /api/game/daily-challenge
+   * Retourne les informations du défi du jour (heure de Paris)
+   */
+  async getDailyChallenge(req, res, next) {
+    try {
+      const challenge = gameService.getDailyChallenge();
+      return res.status(200).json(challenge);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
    * POST /api/game/start
    * Démarre une session de jeu après validation du fsq_token auprès du Hub
    */
   async startGame(req, res, next) {
     try {
-      const { fsq_token } = req.body;
-      const initialGameState = await gameService.startGame(fsq_token);
+      const { fsq_token, mode } = req.body;
+      const initialGameState = await gameService.startGame(fsq_token, mode);
       return res.status(201).json(initialGameState);
     } catch (error) {
       next(error);
