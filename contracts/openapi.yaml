@@ -70,6 +70,25 @@ paths:
       responses:
         '201':
           description: Session créée avec succès.
+          links:
+            getCurrentQuestion:
+              operationId: getCurrentQuestion
+              description: La session créée sert à relire la question courante.
+              parameters:
+                sessionId: '$response.body#/sessionId'
+            getGameStatus:
+              operationId: getGameStatus
+              description: La session créée sert à consulter son statut.
+              parameters:
+                sessionId: '$response.body#/sessionId'
+            submitAnswer:
+              operationId: submitAnswer
+              description: La session créée et sa première question servent à répondre.
+              requestBody:
+                sessionId: '$response.body#/sessionId'
+                questionId: '$response.body#/currentQuestion/id'
+                answer: 0
+                chosenDirection: LEFT
           content:
             application/json:
               schema:
@@ -239,7 +258,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: La session est déjà terminée ; aucune réponse n'est acceptée.
+          description: >
+            La requête est bien formée mais ne correspond plus à l'état de la
+            partie : session déjà terminée (`SESSION_ALREADY_ENDED`) ou question
+            qui n'est pas celle de l'intersection active (`QUESTION_MISMATCH`).
+            Le client relit l'état avec `getGameStatus`.
           content:
             application/json:
               schema:
