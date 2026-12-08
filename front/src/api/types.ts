@@ -643,7 +643,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
-            /** @description La session est déjà terminée ; aucune réponse n'est acceptée. */
+            /** @description La requête est bien formée mais ne correspond plus à l'état de la partie : session déjà terminée (`SESSION_ALREADY_ENDED`) ou question qui n'est pas celle de l'intersection active (`QUESTION_MISMATCH`). Le client relit l'état avec `getGameStatus`. */
             409: {
                 headers: {
                     [name: string]: unknown;
