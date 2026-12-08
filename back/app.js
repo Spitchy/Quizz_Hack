@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const gameRoutes = require('./routes/gameRoutes');
-const { errorHandler, notFoundHandler } = require('./middlewares/errorHandler');
+const { errorHandler, methodNotAllowedHandler, notFoundHandler } = require('./middlewares/errorHandler');
 const manifest = require('../manifest.json');
 
 const app = express();
@@ -28,7 +28,8 @@ app.get('/fsq-manifest.json', (req, res) => {
 // Montage des routes du jeu
 app.use('/api/game', gameRoutes);
 
-// Gestion des erreurs 404
+// Route connue mais méthode non déclarée au contrat : 405, sinon 404
+app.use(methodNotAllowedHandler);
 app.use(notFoundHandler);
 
 // Gestionnaire d'erreurs centralisé

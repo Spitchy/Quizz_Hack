@@ -27,6 +27,31 @@ function errorHandler(err, req, res, next) {
   });
 }
 
+/** Méthodes déclarées dans contracts/openapi.yaml, par route. */
+const ALLOWED_METHODS = [
+  [/^\/health$/, 'GET'],
+  [/^\/fsq-manifest\.json$/, 'GET'],
+  [/^\/api\/game\/daily-challenge$/, 'GET'],
+  [/^\/api\/game\/leaderboard\/daily$/, 'GET'],
+  [/^\/api\/game\/start$/, 'POST'],
+  [/^\/api\/game\/question$/, 'GET'],
+  [/^\/api\/game\/answer$/, 'POST'],
+  [/^\/api\/game\/status\/[^/]+$/, 'GET'],
+];
+
+/**
+ * Middleware 405 : la route existe, mais pas avec cette méthode (en-tête Allow obligatoire)
+ */
+function methodNotAllowedHandler(req, res, next) {
+  const match = ALLOWED_METHODS.find(([pattern]) => pattern.test(req.path));
+  if (!match) return next();
+  res.set('Allow', match[1]);
+  res.status(405).json({
+    error: 'METHOD_NOT_ALLOWED',
+    message: `Méthode ${req.method} non autorisée sur ${req.path} (attendu : ${match[1]}).`,
+  });
+}
+
 /**
  * Middleware 404 pour les routes non trouvées
  */
@@ -39,6 +64,7 @@ function notFoundHandler(req, res) {
 
 module.exports = {
   errorHandler,
+  methodNotAllowedHandler,
   notFoundHandler,
 };
 

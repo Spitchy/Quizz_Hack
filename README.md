@@ -79,6 +79,16 @@ curl -s localhost:3000/fsq-manifest.json   # manifeste du jeu, contractVersion "
 grep -rE "fsq_[A-Za-z0-9_-]{30,}" front/src front/dist front/.env.example && echo "CLÉ EXPOSÉE"   # rien
 ```
 
+## Tests de contrat (Schemathesis)
+
+Le job CI `contract-tests` génère des centaines de requêtes depuis les contrats et vérifie chaque réponse : notre back contre `contracts/openapi.yaml`, le Hub simulé (Prism) contre `contracts/integration-v1.yaml`. En local, avec Docker, le back lancé sur le port 3000 (`MOCK_HUB=true`) :
+
+```bash
+docker run --rm -v "$PWD/contracts":/contracts:ro schemathesis/schemathesis:v4.35.2 run /contracts/openapi.yaml --url http://host.docker.internal:3000 --checks all --max-examples 50 --seed 42
+```
+
+Un écart se corrige dans le code si le contrat a raison, sinon dans une PR de contrat.
+
 ## Tester en local sans le back
 
 Dans `front/.env.local` :
