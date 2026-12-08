@@ -197,7 +197,10 @@ describe('createMockApi', () => {
     const base = { sessionId, questionId: currentQuestion.id, answer: 0, chosenDirection: 'LEFT' as const }
     const invalid = { status: 400, code: 'VALIDATION_ERROR' }
 
-    await expect(api.submitAnswer({ ...base, questionId: 'autre' })).rejects.toMatchObject(invalid)
+    await expect(api.submitAnswer({ ...base, questionId: 'autre' })).rejects.toMatchObject({
+      status: 409,
+      code: 'QUESTION_MISMATCH',
+    })
     await expect(api.submitAnswer({ ...base, answer: 4 })).rejects.toMatchObject(invalid)
     await expect(api.submitAnswer({ ...base, answer: '' })).rejects.toMatchObject(invalid)
     await expect(

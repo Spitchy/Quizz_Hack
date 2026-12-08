@@ -297,12 +297,13 @@ class GameService {
     }
 
     // Vérification de cohérence questionId
-    if (!questionId || currentQuestion.id !== questionId) {
+    // Requête bien formée mais qui ne correspond plus à l'état de la partie : conflit.
+    if (currentQuestion.id !== questionId) {
       const err = new Error(
         `Le questionId fourni (${questionId}) ne correspond pas à l'intersection active (${currentQuestion.id}).`,
       );
-      err.statusCode = 400;
-      err.code = 'VALIDATION_ERROR';
+      err.statusCode = 409;
+      err.code = 'QUESTION_MISMATCH';
       throw err;
     }
 

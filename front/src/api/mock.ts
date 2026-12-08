@@ -364,7 +364,7 @@ export function createMockApi(options: MockApiOptions = {}): GameApi {
         }
         const current = session.questions[session.intersectionIndex]
         if (questionId !== current.id) {
-          throw validationError(`Le questionId '${questionId}' ne correspond pas à l'intersection active.`)
+          throw new ApiError(409, 'QUESTION_MISMATCH', `Le questionId '${questionId}' ne correspond pas à l'intersection active.`)
         }
 
         const isCorrect = isAnswerCorrect(current, answer)

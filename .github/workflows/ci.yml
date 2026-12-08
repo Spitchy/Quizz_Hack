@@ -110,3 +110,56 @@ jobs:
 
       - name: Test backend
         run: npm --prefix back test
+
+  contract-tests:
+    name: contract-tests
+    needs: contract
+    runs-on: ubuntu-latest
+    env:
+      # Schemathesis génère des requêtes depuis les contrats et vérifie chaque réponse.
+      SCHEMATHESIS: schemathesis/schemathesis:v4.35.2
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: back/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --prefix back
+
+      - name: Start the back (simulated Hub) and the Hub mock (Prism)
+        run: |
+          PORT=3000 MOCK_HUB=true node back/server.js > back.log 2>&1 &
+          npx --yes @stoplight/prism-cli@5 mock --port 4010 contracts/integration-v1.yaml > prism.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -s -o /dev/null http://localhost:3000/health && curl -s -o /dev/null http://localhost:4010/api/v1/me && exit 0
+            sleep 1
+          done
+          echo "Le back ou Prism n'a pas démarré" && exit 1
+
+      - name: Our back against contracts/openapi.yaml
+        run: >
+          docker run --rm --network host -v "$PWD/contracts":/contracts:ro "$SCHEMATHESIS"
+          run /contracts/openapi.yaml --url http://localhost:3000
+          --checks all --max-examples 50 --seed 42
+
+      # Requêtes valides seulement, et deux contrôles retirés : Prism n'est qu'un mock.
+      # Il accepte n'importe quel jeton (ignored_auth), ne répond pas 405 aux méthodes
+      # non déclarées (unsupported_method) et plante sur un en-tête Accept invalide.
+      - name: Simulated Hub against contracts/integration-v1.yaml
+        run: >
+          docker run --rm --network host -v "$PWD/contracts":/contracts:ro "$SCHEMATHESIS"
+          run /contracts/integration-v1.yaml --url http://localhost:4010
+          --mode positive --checks all --exclude-checks ignored_auth,unsupported_method
+          --max-examples 50 --seed 42
+          -H "Authorization: Bearer ci-token" -H "X-Game-Key: ci-key"
+
+      - name: Server logs
+        if: failure()
+        run: cat back.log prism.log
+

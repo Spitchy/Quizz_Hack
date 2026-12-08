@@ -45,7 +45,8 @@ function validateStart(req, res, next) {
   }
 
   const { fsq_token, mode } = req.body;
-  if (typeof fsq_token !== 'string' || fsq_token.trim() === '') {
+  // Le contrat n'exige qu'une chaîne non vide : c'est au Hub de dire si le jeton est valable (401).
+  if (typeof fsq_token !== 'string' || fsq_token.length === 0) {
     return sendValidationError(res, "Le champ 'fsq_token' est requis sous forme de chaîne non vide.");
   }
 
@@ -81,7 +82,8 @@ function validateAnswer(req, res, next) {
     return sendValidationError(res, "Le champ 'sessionId' est requis.");
   }
 
-  if (typeof questionId !== 'string' || questionId.trim() === '') {
+  // Une chaîne quelconque est valide : si ce n'est pas la question active, c'est un conflit (409).
+  if (typeof questionId !== 'string') {
     return sendValidationError(res, "Le champ 'questionId' est requis.");
   }
 
@@ -120,7 +122,7 @@ function validateDailyLeaderboard(req, res, next) {
   const rawLimit = req.query.limit;
 
   let date = todayParis;
-  if (rawDate !== undefined && rawDate !== '') {
+  if (rawDate !== undefined) {
     if (typeof rawDate !== 'string' || !isValidCalendarDate(rawDate)) {
       return sendValidationError(res, "Le paramètre 'date' doit être une date valide au format AAAA-MM-JJ.");
     }
